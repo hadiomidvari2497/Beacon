@@ -12,7 +12,8 @@ Beacon با هدف دریافت مستقیم لاگ از تجهیزات و سا�
 - احراز هویت API با Bearer Token، ذخیره هش‌شده توکن‌ها، خروج و کنترل دسترسی مبتنی بر نقش (RBAC) پیاده‌سازی شده است.
 - مدیریت تجهیزات و منابع داده، توکن مستقل Agent و Heartbeat با وضعیت آنلاین/آفلاین اضافه شده است.
 - CI شامل تست PHP، بررسی Composer، تست امنیت وابستگی‌ها، Pint و اجرای کامل Stack در Docker است.
-- Receiver واقعی Syslog، Windows Event Log، پردازش رویداد، موتور ذخیره‌سازی/جست‌وجو و Frontend هنوز پیاده‌سازی نشده‌اند.
+- اسکلت Frontend و تم Beacon (Vue 3، PrimeVue، Tailwind؛ روشن/تاریک و RTL/LTR) در پوشه `frontend/` اضافه شده است؛ صفحات فعلاً با داده نمونه کار می‌کنند ([راهنمای Frontend](frontend/README.md)).
+- Receiver واقعی Syslog، Windows Event Log، پردازش رویداد و موتور ذخیره‌سازی/جست‌وجو هنوز پیاده‌سازی نشده‌اند.
 
 ## اهداف اصلی
 
@@ -30,8 +31,8 @@ Beacon با هدف دریافت مستقیم لاگ از تجهیزات و سا�
 | بخش | فناوری / وضعیت |
 |---|---|
 | Backend | PHP 8.3 / Laravel 13 |
-| Frontend | Vue 3 / TypeScript — مرحله بعد |
-| UI | PrimeVue و Tailwind CSS — مرحله بعد |
+| Frontend | Vue 3 / TypeScript — اسکلت و تم آماده |
+| UI | PrimeVue و Tailwind CSS — تم آماده |
 | پایگاه داده مدیریتی | MySQL 8.4 |
 | Queue / Cache | Redis 7 با Predis |
 | Web Server | Nginx + PHP-FPM |
