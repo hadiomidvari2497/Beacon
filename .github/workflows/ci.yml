@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "feature/**"]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${github.workflow}-${github.ref}
   cancel-in-progress: true
 
 jobs:
@@ -35,7 +35,7 @@ jobs:
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: "8.2"
+          php-version: "8.3"
           coverage: none
       - name: Lint tracked PHP files
         shell: bash
@@ -54,97 +54,47 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Check whether Composer project exists
-        id: composer
-        shell: bash
-        run: |
-          if [[ -f composer.json ]]; then echo "present=true" >> "$GITHUB_OUTPUT"; else echo "present=false" >> "$GITHUB_OUTPUT"; fi
       - name: Setup PHP
-        if: steps.composer.outputs.present == 'true'
         uses: shivammathur/setup-php@v2
         with:
-          php-version: "8.2"
+          php-version: "8.3"
           tools: composer:v2
           coverage: none
-          extensions: mbstring, pdo_sqlite, sqlite3, bcmath, ctype, fileinfo, openssl, tokenizer, xml, curl
+          extensions: mbstring, pdo_mysql, pdo_sqlite, sqlite3, bcmath, ctype, fileinfo, openssl, tokenizer, xml, curl, intl, zip
       - name: Validate composer.json
-        if: steps.composer.outputs.present == 'true'
         run: composer validate --strict --no-check-publish
       - name: Install dependencies
-        if: steps.composer.outputs.present == 'true' && hashFiles('composer.lock') != ''
         run: composer install --no-interaction --prefer-dist --no-progress
       - name: Composer security audit
-        if: steps.composer.outputs.present == 'true' && hashFiles('composer.lock') != ''
         run: composer audit --locked --no-interaction
       - name: Laravel Pint
-        if: steps.composer.outputs.present == 'true' && hashFiles('composer.lock') != ''
-        shell: bash
-        run: |
-          if [[ -x vendor/bin/pint ]]; then
-            vendor/bin/pint --test
-          else
-            echo "Pint is not installed; style check will activate when configured."
-          fi
+        run: vendor/bin/pint --test
 
   laravel-tests:
-    name: Laravel Tests & Database
+    name: Laravel Tests
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Detect Laravel application
-        id: app
-        shell: bash
-        run: |
-          if [[ -f artisan && -f composer.json && -f composer.lock ]]; then echo "present=true" >> "$GITHUB_OUTPUT"; else echo "present=false" >> "$GITHUB_OUTPUT"; fi
       - name: Setup PHP
-        if: steps.app.outputs.present == 'true'
         uses: shivammathur/setup-php@v2
         with:
-          php-version: "8.2"
+          php-version: "8.3"
           tools: composer:v2
           coverage: none
-          extensions: mbstring, pdo_sqlite, sqlite3, bcmath, ctype, fileinfo, openssl, tokenizer, xml, curl
+          extensions: mbstring, pdo_mysql, pdo_sqlite, sqlite3, bcmath, ctype, fileinfo, openssl, tokenizer, xml, curl, intl, zip
       - name: Install dependencies
-        if: steps.app.outputs.present == 'true'
         run: composer install --no-interaction --prefer-dist --no-progress
-      - name: Prepare test environment
-        if: steps.app.outputs.present == 'true'
-        run: |
-          cp .env.example .env
-          php artisan key:generate --force
-          mkdir -p database
-          touch database/database.sqlite
-        env:
-          APP_ENV: testing
-          DB_CONNECTION: sqlite
-          DB_DATABASE: database/database.sqlite
-          SESSION_DRIVER: array
-          CACHE_STORE: array
-          QUEUE_CONNECTION: sync
-      - name: Run migrations
-        if: steps.app.outputs.present == 'true'
-        run: php artisan migrate:fresh --seed --force --no-interaction
-        env:
-          APP_ENV: testing
-          DB_CONNECTION: sqlite
-          DB_DATABASE: database/database.sqlite
-          SESSION_DRIVER: array
-          CACHE_STORE: array
-          QUEUE_CONNECTION: sync
       - name: Run tests
-        if: steps.app.outputs.present == 'true'
         run: php artisan test
         env:
           APP_ENV: testing
+          APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
           DB_CONNECTION: sqlite
           DB_DATABASE: ":memory:"
-          SESSION_DRIVER: array
           CACHE_STORE: array
+          SESSION_DRIVER: array
           QUEUE_CONNECTION: sync
-      - name: Explain skipped Laravel checks
-        if: steps.app.outputs.present != 'true'
-        run: echo "Laravel application not added yet; migration and test checks are intentionally skipped."
 
   build:
     name: Build Source Artifact
