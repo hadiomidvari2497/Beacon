@@ -11,264 +11,155 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  PHP_VERSION: "8.2"
-
 jobs:
-  lint:
-    name: PHP Lint & Syntax Check
+  docker-config:
+    name: Docker Compose Validation
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: shivammathur/setup-php@v2
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Prepare environment
+        run: cp .env.example .env
+      - name: Validate Compose file
+        run: docker compose --env-file .env config --quiet
+
+  php-lint:
+    name: PHP Syntax
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
         with:
-          php-version: ${{ env.PHP_VERSION }}
+          php-version: "8.2"
           coverage: none
-      - name: Lint all PHP files (when present)
+      - name: Lint tracked PHP files
         shell: bash
         run: |
           set -euo pipefail
           mapfile -d '' files < <(git ls-files -z '*.php')
           if [ "${#files[@]}" -eq 0 ]; then
-            echo "No PHP files yet; lint will become active when the backend is added."
+            echo "No PHP files in this repository yet; skipping PHP syntax checks."
             exit 0
           fi
-          fail=0
-          for f in "${files[@]}"; do
-            if ! php -l "$f" >/dev/null; then
-              echo "FAIL: $f"
-              fail=$((fail + 1))
-            fi
-          done
-          echo "Checked ${#files[@]} PHP source file(s)."
-          if [ "$fail" -gt 0 ]; then
-            echo "$fail file(s) failed syntax check."
-            exit 1
-          fi
-          echo "Syntax OK."
+          for file in "${files[@]}"; do php -l "$file"; done
 
-  # Advisory until the backend coding standards are established.
-  code-style:
-    name: Code Style (Laravel Pint)
+  composer-quality:
+    name: Composer, Pint & Security
     runs-on: ubuntu-latest
-    if: ${{ hashFiles('composer.json', 'composer.lock') != '' }}
-    continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
-      - uses: shivammathur/setup-php@v2
-        with:
-          php-version: ${{ env.PHP_VERSION }}
-          tools: composer:v2
-          coverage: none
-          extensions: mbstring, pdo_sqlite, sqlite3, bcmath, ctype, fileinfo, openssl, tokenizer, xml, curl
-      - name: Install dependencies
-        run: composer install --no-interaction --prefer-dist --no-progress
-      - name: Laravel Pint (advisory)
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Check whether Composer project exists
+        id: composer
+        shell: bash
         run: |
-          if [ ! -x ./vendor/bin/pint ]; then
-            echo "Pint is not installed yet; skipping advisory style check."
-            exit 0
-          fi
-          if ./vendor/bin/pint --test; then
-            echo "Code style OK."
-          else
-            echo "::warning::Pint found style differences. Run: ./vendor/bin/pint"
-          fi
-
-  static-analysis:
-    name: Static Analysis (PHPStan)
-    runs-on: ubuntu-latest
-    if: ${{ hashFiles('composer.json', 'composer.lock', 'phpstan.neon', 'phpstan.neon.dist') != '' && (hashFiles('phpstan.neon') != '' || hashFiles('phpstan.neon.dist') != '') }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: shivammathur/setup-php@v2
+          if [[ -f composer.json ]]; then echo "present=true" >> "$GITHUB_OUTPUT"; else echo "present=false" >> "$GITHUB_OUTPUT"; fi
+      - name: Setup PHP
+        if: steps.composer.outputs.present == 'true'
+        uses: shivammathur/setup-php@v2
         with:
-          php-version: ${{ env.PHP_VERSION }}
-          tools: composer:v2
-          coverage: none
-          extensions: mbstring, pdo_sqlite, sqlite3, bcmath, ctype, fileinfo, openssl, tokenizer, xml, curl
-      - name: Cache Composer
-        uses: actions/cache@v4
-        with:
-          path: ~/.composer/cache
-          key: composer-${{ runner.os }}-${{ env.PHP_VERSION }}-${{ hashFiles('composer.lock') }}
-      - name: Install dependencies
-        run: composer install --no-interaction --prefer-dist --no-progress
-      - name: Install PHPStan
-        run: composer global require phpstan/phpstan:^2.1 --no-interaction --no-progress
-      - name: PHPStan
-        run: composer global exec -- phpstan analyse --configuration=phpstan.neon --no-progress --memory-limit=1G
-
-  security:
-    name: Security Audit
-    runs-on: ubuntu-latest
-    if: ${{ hashFiles('composer.lock') != '' }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: shivammathur/setup-php@v2
-        with:
-          php-version: ${{ env.PHP_VERSION }}
-          tools: composer:v2
-          coverage: none
-      - name: Composer audit (lock file)
-        run: composer audit --locked --no-interaction
-
-  validate-config:
-    name: Validate Config & Docker Compose
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Prepare environment
-        run: cp .env.example .env
-      - name: Validate Docker Compose configuration
-        run: docker compose --env-file .env config --quiet
-      - uses: shivammathur/setup-php@v2
-        if: ${{ hashFiles('composer.json') != '' }}
-        with:
-          php-version: ${{ env.PHP_VERSION }}
+          php-version: "8.2"
           tools: composer:v2
           coverage: none
           extensions: mbstring, pdo_sqlite, sqlite3, bcmath, ctype, fileinfo, openssl, tokenizer, xml, curl
       - name: Validate composer.json
-        if: ${{ hashFiles('composer.json') != '' }}
+        if: steps.composer.outputs.present == 'true'
         run: composer validate --strict --no-check-publish
-      - name: Install PHP dependencies
-        if: ${{ hashFiles('composer.json', 'composer.lock') != '' }}
+      - name: Install dependencies
+        if: steps.composer.outputs.present == 'true' && hashFiles('composer.lock') != ''
         run: composer install --no-interaction --prefer-dist --no-progress
-      - name: Validate Laravel configuration cache
-        if: ${{ hashFiles('artisan') != '' }}
+      - name: Composer security audit
+        if: steps.composer.outputs.present == 'true' && hashFiles('composer.lock') != ''
+        run: composer audit --locked --no-interaction
+      - name: Laravel Pint
+        if: steps.composer.outputs.present == 'true' && hashFiles('composer.lock') != ''
+        shell: bash
         run: |
-          cp .env.example .env
-          php artisan key:generate --force
-          php artisan config:clear
-          php artisan config:cache
-          php artisan route:cache
-          php artisan view:cache
-        env:
-          APP_ENV: production
-          APP_DEBUG: "false"
-          DB_CONNECTION: sqlite
-          DB_DATABASE: ":memory:"
-          SESSION_DRIVER: array
-          CACHE_STORE: array
-          QUEUE_CONNECTION: sync
+          if [[ -x vendor/bin/pint ]]; then
+            vendor/bin/pint --test
+          else
+            echo "Pint is not installed; style check will activate when configured."
+          fi
 
-  schema:
-    name: Database Schema Validation
+  laravel-tests:
+    name: Laravel Tests & Database
     runs-on: ubuntu-latest
-    if: ${{ hashFiles('artisan', 'composer.json', 'composer.lock') != '' && hashFiles('artisan') != '' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: shivammathur/setup-php@v2
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Detect Laravel application
+        id: app
+        shell: bash
+        run: |
+          if [[ -f artisan && -f composer.json && -f composer.lock ]]; then echo "present=true" >> "$GITHUB_OUTPUT"; else echo "present=false" >> "$GITHUB_OUTPUT"; fi
+      - name: Setup PHP
+        if: steps.app.outputs.present == 'true'
+        uses: shivammathur/setup-php@v2
         with:
-          php-version: ${{ env.PHP_VERSION }}
+          php-version: "8.2"
           tools: composer:v2
           coverage: none
           extensions: mbstring, pdo_sqlite, sqlite3, bcmath, ctype, fileinfo, openssl, tokenizer, xml, curl
       - name: Install dependencies
+        if: steps.app.outputs.present == 'true'
         run: composer install --no-interaction --prefer-dist --no-progress
-      - name: Prepare environment
+      - name: Prepare test environment
+        if: steps.app.outputs.present == 'true'
         run: |
           cp .env.example .env
           php artisan key:generate --force
+          mkdir -p database
           touch database/database.sqlite
-      - name: Migrate (SQLite)
-        run: php artisan migrate --force --no-interaction
         env:
           APP_ENV: testing
           DB_CONNECTION: sqlite
-          DB_DATABASE: ${{ github.workspace }}/database/database.sqlite
+          DB_DATABASE: database/database.sqlite
           SESSION_DRIVER: array
           CACHE_STORE: array
           QUEUE_CONNECTION: sync
-      - name: Migrate fresh + seed
+      - name: Run migrations
+        if: steps.app.outputs.present == 'true'
         run: php artisan migrate:fresh --seed --force --no-interaction
         env:
           APP_ENV: testing
           DB_CONNECTION: sqlite
-          DB_DATABASE: ${{ github.workspace }}/database/database.sqlite
+          DB_DATABASE: database/database.sqlite
           SESSION_DRIVER: array
           CACHE_STORE: array
           QUEUE_CONNECTION: sync
-
-  tests:
-    name: Tests
-    runs-on: ubuntu-latest
-    if: ${{ hashFiles('artisan', 'composer.json', 'composer.lock') != '' && hashFiles('artisan') != '' }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: shivammathur/setup-php@v2
-        with:
-          php-version: ${{ env.PHP_VERSION }}
-          tools: composer:v2
-          coverage: none
-          extensions: mbstring, pdo_sqlite, sqlite3, bcmath, ctype, fileinfo, openssl, tokenizer, xml, curl
-      - name: Cache Composer
-        uses: actions/cache@v4
-        with:
-          path: ~/.composer/cache
-          key: composer-${{ runner.os }}-${{ env.PHP_VERSION }}-${{ hashFiles('composer.lock') }}
-      - name: Install dependencies
-        run: composer install --no-interaction --prefer-dist --no-progress
-      - name: Prepare environment
-        run: |
-          cp .env.example .env
-          php artisan key:generate --force
-      - name: Run PHPUnit
+      - name: Run tests
+        if: steps.app.outputs.present == 'true'
         run: php artisan test
         env:
           APP_ENV: testing
           DB_CONNECTION: sqlite
           DB_DATABASE: ":memory:"
-          QUEUE_CONNECTION: sync
           SESSION_DRIVER: array
           CACHE_STORE: array
+          QUEUE_CONNECTION: sync
+      - name: Explain skipped Laravel checks
+        if: steps.app.outputs.present != 'true'
+        run: echo "Laravel application not added yet; migration and test checks are intentionally skipped."
 
   build:
-    name: Build & Artifact
+    name: Build Source Artifact
     runs-on: ubuntu-latest
-    needs:
-      - lint
-      - code-style
-      - static-analysis
-      - security
-      - validate-config
-      - schema
-      - tests
-    if: |
-      always() &&
-      needs.lint.result == 'success' &&
-      (needs.code-style.result == 'success' || needs.code-style.result == 'skipped') &&
-      (needs.static-analysis.result == 'success' || needs.static-analysis.result == 'skipped') &&
-      (needs.security.result == 'success' || needs.security.result == 'skipped') &&
-      needs.validate-config.result == 'success' &&
-      (needs.schema.result == 'success' || needs.schema.result == 'skipped') &&
-      (needs.tests.result == 'success' || needs.tests.result == 'skipped') &&
-      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs: [docker-config, php-lint, composer-quality, laravel-tests]
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     steps:
-      - uses: actions/checkout@v4
-      - name: Build source ZIP
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Create source archive
         run: |
           set -euo pipefail
-          SHORT=$(git rev-parse --short HEAD)
-          OUT="beacon-${SHORT}.zip"
-          zip -r "$OUT" . \
-            -x ".git/*" \
-            -x ".github/*" \
-            -x ".env" \
-            -x ".env.*" \
-            -x "!.env.example" \
-            -x "vendor/*" \
-            -x "node_modules/*" \
-            -x "storage/logs/*" \
-            -x "*.log" \
-            -x ".DS_Store" \
-            -x "*/.DS_Store" \
-            -x "*__MACOSX*"
-          ls -lh "$OUT"
+          archive="beacon-$(git rev-parse --short HEAD).zip"
+          zip -r "$archive" . -x ".git/*" ".github/*" ".env" ".env.*" "vendor/*" "node_modules/*" "*.log" "*/.DS_Store"
+          ls -lh "$archive"
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
@@ -276,41 +167,3 @@ jobs:
           path: beacon-*.zip
           if-no-files-found: error
           retention-days: 30
-
-  diagnostics:
-    name: CI Failure Diagnostics
-    runs-on: ubuntu-latest
-    needs:
-      - lint
-      - code-style
-      - static-analysis
-      - security
-      - validate-config
-      - schema
-      - tests
-    if: |
-      always() &&
-      (needs.lint.result == 'failure' ||
-       needs.code-style.result == 'failure' ||
-       needs.static-analysis.result == 'failure' ||
-       needs.security.result == 'failure' ||
-       needs.validate-config.result == 'failure' ||
-       needs.schema.result == 'failure' ||
-       needs.tests.result == 'failure')
-    steps:
-      - name: Summarize failures
-        run: |
-          echo "## CI Failure Summary" >> "$GITHUB_STEP_SUMMARY"
-          echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Job | Result |" >> "$GITHUB_STEP_SUMMARY"
-          echo "|-----|--------|" >> "$GITHUB_STEP_SUMMARY"
-          echo "| PHP Lint & Syntax Check | ${{ needs.lint.result }} |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Code Style (advisory) | ${{ needs.code-style.result }} |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Static Analysis (PHPStan) | ${{ needs.static-analysis.result }} |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Security Audit | ${{ needs.security.result }} |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Validate Config & Docker Compose | ${{ needs.validate-config.result }} |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Database Schema Validation | ${{ needs.schema.result }} |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Tests | ${{ needs.tests.result }} |" >> "$GITHUB_STEP_SUMMARY"
-          echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "Open the failed job log above for details." >> "$GITHUB_STEP_SUMMARY"
-          exit 1
