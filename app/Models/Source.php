@@ -7,6 +7,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Source extends Model
 {
+    protected $attributes = [
+        'status' => 'active',
+    ];
+
     protected $fillable = [
         'device_id', 'name', 'type', 'status', 'config', 'last_event_at',
     ];
