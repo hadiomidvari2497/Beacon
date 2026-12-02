@@ -125,6 +125,27 @@ class AuthenticationTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_expired_tokens_are_rejected(): void
+    {
+        $user = User::create([
+            'name' => 'Expired User',
+            'email' => 'expired@example.test',
+            'password' => 'correct horse battery staple',
+        ]);
+        $secret = 'expired-token-secret';
+        $token = ApiToken::create([
+            'user_id' => $user->id,
+            'name' => 'expired',
+            'token_hash' => hash('sha256', $secret),
+            'abilities' => ['*'],
+            'expires_at' => now()->subMinute(),
+        ]);
+
+        $this->withToken($token->id.'|'.$secret)
+            ->getJson('/api/auth/me')
+            ->assertUnauthorized();
+    }
+
     public function test_protected_routes_reject_missing_or_invalid_tokens(): void
     {
         $this->getJson('/api/auth/me')->assertUnauthorized();
