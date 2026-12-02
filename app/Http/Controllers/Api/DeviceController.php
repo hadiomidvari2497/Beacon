@@ -1,0 +1,109 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Models\Device;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+
+class DeviceController
+{
+    public function index(): JsonResponse
+    {
+        return response()->json([
+            'data' => Device::withCount('sources')->latest()->paginate(25),
+        ]);
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:150'],
+            'hostname' => ['nullable', 'string', 'max:255'],
+            'platform' => ['required', 'string', 'max:50'],
+            'ip_address' => ['nullable', 'ip'],
+            'metadata' => ['nullable', 'array'],
+        ]);
+
+        $secret = Str::random(64);
+        $device = Device::create([
+            ...$data,
+            'uuid' => (string) Str::uuid(),
+            'agent_token_hash' => hash('sha256', $secret),
+        ]);
+
+        return response()->json([
+            'data' => $device->loadCount('sources'),
+            'agent_token' => $secret,
+            'token_notice' => 'Store this token securely. It will not be shown again.',
+        ], 201);
+    }
+
+    public function show(Device $device): JsonResponse
+    {
+        return response()->json(['data' => $device->load('sources')]);
+    }
+
+    public function update(Request $request, Device $device): JsonResponse
+    {
+        $data = $request->validate([
+            'name' => ['sometimes', 'required', 'string', 'max:150'],
+            'hostname' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'platform' => ['sometimes', 'required', 'string', 'max:50'],
+            'ip_address' => ['sometimes', 'nullable', 'ip'],
+            'metadata' => ['sometimes', 'nullable', 'array'],
+            'disabled' => ['sometimes', 'boolean'],
+        ]);
+
+        if (array_key_exists('disabled', $data)) {
+            $device->disabled_at = $data['disabled'] ? ($device->disabled_at ?? now()) : null;
+            unset($data['disabled']);
+        }
+
+        $device->fill($data)->save();
+
+        return response()->json(['data' => $device->fresh()->loadCount('sources')]);
+    }
+
+    public function destroy(Device $device): JsonResponse
+    {
+        $device->delete();
+
+        return response()->json(status: 204);
+    }
+
+    public function rotateToken(Device $device): JsonResponse
+    {
+        abort_if($device->disabled_at !== null, 409, 'Disabled devices cannot receive a new token.');
+
+        $secret = Str::random(64);
+        $device->forceFill(['agent_token_hash' => hash('sha256', $secret)])->save();
+
+        return response()->json([
+            'agent_token' => $secret,
+            'token_notice' => 'The previous token is now invalid. Store this token securely; it will not be shown again.',
+        ]);
+    }
+
+    public function heartbeat(Request $request): JsonResponse
+    {
+        /** @var Device $device */
+        $device = $request->attributes->get('beaconDevice');
+        $data = $request->validate([
+            'agent_version' => ['sometimes', 'nullable', 'string', 'max:50'],
+        ]);
+
+        $device->forceFill([
+            'last_seen_at' => now(),
+            'ip_address' => $request->ip(),
+            'agent_version' => $data['agent_version'] ?? $device->agent_version,
+        ])->save();
+
+        return response()->json([
+            'status' => 'ok',
+            'device_uuid' => $device->uuid,
+            'last_seen_at' => $device->last_seen_at,
+        ]);
+    }
+}

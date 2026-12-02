@@ -8,11 +8,11 @@ Beacon با هدف دریافت مستقیم لاگ از تجهیزات و سا�
 
 - Backend پایه با Laravel 13 و PHP 8.3 ایجاد شده است.
 - MySQL 8.4 برای داده‌های مدیریتی و Redis 7 برای Queue/Cache در Docker Compose تعریف شده‌اند.
-- API سلامت در مسیر `GET /api/health` قرار دارد.
-- بررسی سلامت وابستگی‌های زنده در مسیر `GET /api/health/dependencies` قرار دارد و اتصال واقعی MySQL و Redis را بررسی می‌کند.
-- احراز هویت API با Bearer Token، هش امن توکن‌ها، خروج و کنترل دسترسی مبتنی بر نقش (RBAC) اضافه شده است.
+- API سلامت در مسیرهای `GET /api/health` و `GET /api/health/dependencies` قرار دارد.
+- احراز هویت API با Bearer Token، ذخیره هش‌شده توکن‌ها، خروج و کنترل دسترسی مبتنی بر نقش (RBAC) پیاده‌سازی شده است.
+- مدیریت تجهیزات و منابع داده، توکن مستقل Agent و Heartbeat با وضعیت آنلاین/آفلاین اضافه شده است.
 - CI شامل تست PHP، بررسی Composer، تست امنیت وابستگی‌ها، Pint و اجرای کامل Stack در Docker است.
-- Frontend، مدیریت تجهیزات، دریافت لاگ، پردازش رویداد و موتور ذخیره‌سازی/جست‌وجو هنوز پیاده‌سازی نشده‌اند.
+- Receiver واقعی Syslog، Windows Event Log، پردازش رویداد، موتور ذخیره‌سازی/جست‌وجو و Frontend هنوز پیاده‌سازی نشده‌اند.
 
 ## اهداف اصلی
 
@@ -60,11 +60,6 @@ cp .env.example .env
 docker compose up -d --build --wait
 docker compose exec app php artisan key:generate
 docker compose up -d --force-recreate app
-```
-
-راه‌اندازی هویت و ساخت اولین مدیر:
-
-```bash
 docker compose exec app php artisan migrate --seed
 docker compose exec app php artisan beacon:user-create "Beacon Admin" admin@example.com --role=admin
 ```
@@ -79,9 +74,25 @@ curl -X POST http://localhost:8080/api/auth/login \
   -d '{"email":"admin@example.com","password":"YOUR_PASSWORD","token_name":"cli"}'
 ```
 
-توکن برگشتی را فقط در Secret Store امن نگه دارید؛ مقدار خام آن فقط هنگام صدور نمایش داده می‌شود. برای درخواست‌های محافظت‌شده از هدر `Authorization: Bearer <token>` استفاده کنید. مسیرهای `/api/auth/me` و `/api/auth/logout` به توکن معتبر نیاز دارند.
+توکن برگشتی را فقط در Secret Store امن نگه دارید؛ مقدار خام آن فقط هنگام صدور نمایش داده می‌شود. برای درخواست‌های محافظت‌شده از هدر `Authorization: Bearer <token>` استفاده کنید.
 
-بررسی API:
+## مدیریت تجهیزات و منابع
+
+مدیریت Device و Source با نقش `admin` یا `operator` و Bearer Token انجام می‌شود:
+
+- `GET|POST /api/devices`
+- `GET|PATCH|DELETE /api/devices/{device}`
+- `POST /api/devices/{device}/token/rotate`
+- `GET|POST /api/devices/{device}/sources`
+- `PATCH|DELETE /api/devices/{device}/sources/{source}`
+
+هنگام ثبت تجهیز، یک `agent_token` مستقل فقط یک‌بار برگردانده می‌شود. فقط SHA-256 هش آن ذخیره می‌شود. برای چرخش توکن از endpoint مربوط استفاده کنید؛ توکن قبلی بلافاصله نامعتبر می‌شود.
+
+Agent با هدر `X-Beacon-Agent-Token` به مسیر `POST /api/devices/{device}/heartbeat` درخواست می‌فرستد. Heartbeat زمان آخرین مشاهده و نسخه Agent را به‌روزرسانی می‌کند. وضعیت تجهیز بر اساس آخرین Heartbeat محاسبه می‌شود: `pending`، `online`، `offline` یا `disabled`. جزئیات و نمونه درخواست در [مستند مدیریت تجهیزات](docs/device-management.md) آمده است.
+
+انواع اولیه Source عبارت‌اند از `syslog`، `windows_event`، `linux_journald`، `file`، `api` و `webhook`. این API فعلاً مدیریت Metadata و پیکربندی را انجام می‌دهد؛ Receiverهای واقعی در مراحل بعدی اضافه می‌شوند. اطلاعات محرمانه را در فیلد config ذخیره نکنید.
+
+## بررسی سلامت
 
 ```bash
 curl http://localhost:8080/api/health
@@ -90,13 +101,13 @@ curl http://localhost:8080/api/health/dependencies
 
 پاسخ endpoint دوم باید وضعیت MySQL و Redis را `true` گزارش کند.
 
-اجرای تست‌ها در کانتینر:
+## تست‌ها
 
 ```bash
 docker compose exec app vendor/bin/phpunit
 ```
 
-### توقف
+## توقف
 
 ```bash
 docker compose down
@@ -123,7 +134,7 @@ docker compose down -v
 
 1. تکمیل Backend Foundation و تست اتصال MySQL/Redis.
 2. احراز هویت، RBAC و مدیریت کاربران.
-3. مدل داده و API مدیریت تجهیزات و منابع.
+3. مدیریت تجهیزات، منابع داده، Agent identity و Heartbeat.
 4. پیاده‌سازی Syslog Receiver و Pipeline پردازش.
 5. توسعه Windows Agent و مسیرهای منتخب Linux.
 6. انتخاب Log Storage/Search با Benchmark و افزودن Log Explorer.
@@ -133,7 +144,8 @@ docker compose down -v
 ## مستندات
 
 - [معماری اولیه و تصمیمات باز](docs/architecture.md)
+- [مدیریت تجهیزات و منابع](docs/device-management.md)
 
 ## وضعیت Production
 
-این مخزن هنوز محصول آماده Production نیست. دریافت لاگ، Agent، احراز هویت، جست‌وجو، HA، Backup/Restore و مقیاس‌پذیری عملیاتی باید پیاده‌سازی و آزموده شوند.
+این مخزن هنوز محصول آماده Production نیست. دریافت واقعی لاگ، Agent، جست‌وجو، HA، Backup/Restore و مقیاس‌پذیری عملیاتی باید پیاده‌سازی و آزموده شوند.
