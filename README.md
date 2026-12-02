@@ -74,8 +74,8 @@ docker compose exec app php artisan beacon:user-create "Beacon Admin" admin@exam
 ورود و دریافت توکن:
 
 ```bash
-curl -X POST http://localhost:8080/api/auth/login \\
-  -H 'Content-Type: application/json' \\
+curl -X POST http://localhost:8080/api/auth/login \
+  -H 'Content-Type: application/json' \
   -d '{"email":"admin@example.com","password":"YOUR_PASSWORD","token_name":"cli"}'
 ```
 
