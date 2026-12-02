@@ -32,7 +32,7 @@
       "@php artisan package:discover --ansi"
     ],
     "test": [
-      "@php artisan test"
+      "@php vendor/bin/phpunit"
     ],
     "lint": [
       "pint --test"
