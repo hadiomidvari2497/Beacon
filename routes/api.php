@@ -1,8 +1,10 @@
 <?php
 
-use App\Http\Controllers\Api\AuthController;
-use App\Http\Controllers\Api\HealthController;
-use Illuminate\Support\Facades\Route;
+use App\\Http\\Controllers\\Api\\AuthController;
+use App\\Http\\Controllers\\Api\\DeviceController;
+use App\\Http\\Controllers\\Api\\HealthController;
+use App\\Http\\Controllers\\Api\\SourceController;
+use Illuminate\\Support\\Facades\\Route;
 
 Route::get('/health', HealthController::class)->name('api.health');
 Route::get('/health/dependencies', [HealthController::class, 'dependencies'])
@@ -16,7 +18,19 @@ Route::middleware('auth.api')->group(function (): void {
     Route::get('/auth/me', [AuthController::class, 'me'])->name('api.auth.me');
     Route::post('/auth/logout', [AuthController::class, 'logout'])->name('api.auth.logout');
 
+    Route::middleware('role:admin,operator')->group(function (): void {
+        Route::apiResource('devices', DeviceController::class);
+        Route::post('/devices/{device}/token/rotate', [DeviceController::class, 'rotateToken'])
+            ->name('api.devices.token.rotate');
+        Route::apiResource('devices.sources', SourceController::class)
+            ->only(['index', 'store', 'update', 'destroy']);
+    });
+
     Route::get('/admin/access-check', fn () => response()->json(['status' => 'ok']))
         ->middleware('role:admin')
         ->name('api.admin.access-check');
 });
+
+Route::post('/devices/{device}/heartbeat', [DeviceController::class, 'heartbeat'])
+    ->middleware('auth.device')
+    ->name('api.devices.heartbeat');
