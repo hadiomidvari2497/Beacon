@@ -31,6 +31,7 @@ class AuthController
             'name' => $credentials['token_name'] ?? 'api-token',
             'token_hash' => hash('sha256', $secret),
             'abilities' => ['*'],
+            'expires_at' => now()->addDays(max(1, (int) config('beacon.api_token_ttl_days', 30))),
         ]);
 
         return response()->json([
