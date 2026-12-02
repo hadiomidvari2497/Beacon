@@ -1,5 +1,6 @@
 <?php
 
+use App\Console\Commands\CreateUserCommand;
 use App\Http\Middleware\AuthenticateApiToken;
 use App\Http\Middleware\RequireRole;
 use Illuminate\Foundation\Application;
