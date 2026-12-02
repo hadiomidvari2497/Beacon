@@ -12,7 +12,7 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
     )
-    ->withCommands()
+    ->withCommands([CreateUserCommand::class])
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
             'auth.api' => AuthenticateApiToken::class,
