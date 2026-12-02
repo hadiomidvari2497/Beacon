@@ -69,6 +69,8 @@ jobs:
         run: composer audit --no-interaction
       - name: Laravel Pint
         run: vendor/bin/pint --test
+      - name: Verify Beacon user provisioning command
+        run: php artisan list --raw | grep -q '^beacon:user-create'
 
   laravel-tests:
     name: Laravel Unit & Feature Tests
