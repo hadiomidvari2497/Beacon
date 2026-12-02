@@ -116,7 +116,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          response="$(curl --fail --retry 15 --retry-connrefused --retry-delay 2 http://127.0.0.1:8080/api/health/dependencies)"
+          curl --silent --show-error --include http://127.0.0.1:8080/api/health || true
+          curl --silent --show-error --include http://127.0.0.1:8080/api/health/dependencies || true
+          response="$(curl --fail --retry 3 --retry-connrefused --retry-delay 2 http://127.0.0.1:8080/api/health/dependencies)"
           echo "$response"
           echo "$response" | grep -q '"status":"ok"'
           echo "$response" | grep -q '"mysql":true'
