@@ -9,7 +9,8 @@ Beacon با هدف دریافت مستقیم لاگ از تجهیزات و سا�
 - Backend پایه با Laravel 13 و PHP 8.3 ایجاد شده است.
 - MySQL 8.4 برای داده‌های مدیریتی و Redis 7 برای Queue/Cache در Docker Compose تعریف شده‌اند.
 - API سلامت در مسیر `GET /api/health` قرار دارد.
-- تست Feature اولیه برای API سلامت به CI اضافه شده است.
+- بررسی سلامت وابستگی‌های زنده در مسیر `GET /api/health/dependencies` قرار دارد و اتصال واقعی MySQL و Redis را بررسی می‌کند.
+- CI شامل تست PHP، بررسی Composer، تست امنیت وابستگی‌ها، Pint و اجرای کامل Stack در Docker است.
 - Frontend، احراز هویت، RBAC، مدیریت تجهیزات و دریافت لاگ هنوز پیاده‌سازی نشده‌اند.
 
 ## اهداف اصلی
@@ -39,28 +40,6 @@ Beacon با هدف دریافت مستقیم لاگ از تجهیزات و سا�
 
 انتخاب موتور ذخیره‌سازی و جست‌وجوی لاگ باید با توجه به نرخ ورود رویداد، حجم روزانه، Retention، الگوی Query، مصرف منابع و مجوز استفاده تجاری انجام شود. MySQL برای داده‌های مدیریتی است و قرار نیست مخزن اصلی لاگ‌های حجیم باشد.
 
-## ساختار Backend
-
-```text
-app/
-  Http/Controllers/Api/
-  Providers/
-bootstrap/
-config/
-database/
-docker/nginx/
-public/
-routes/
-  api.php
-  console.php
-storage/
-tests/
-  Feature/
-Dockerfile
-compose.yaml
-composer.json
-```
-
 ## راه‌اندازی محلی
 
 ### پیش‌نیازها
@@ -77,26 +56,19 @@ cp .env.example .env
 مقادیر نمونه رمز عبور را در فایل `.env` با رمزهای امن جایگزین کنید. سپس:
 
 ```bash
-docker compose up -d --build
-docker compose ps
+docker compose up -d --build --wait
 docker compose exec app php artisan key:generate
+docker compose up -d --force-recreate app
 ```
 
-پس از بالا آمدن سرویس‌ها، API را بررسی کنید:
+بررسی API:
 
 ```bash
 curl http://localhost:8080/api/health
+curl http://localhost:8080/api/health/dependencies
 ```
 
-پاسخ مورد انتظار:
-
-```json
-{
-  "status": "ok",
-  "service": "beacon-api",
-  "version": "0.1.0"
-}
-```
+پاسخ endpoint دوم باید وضعیت MySQL و Redis را `true` گزارش کند.
 
 اجرای تست‌ها در کانتینر:
 
@@ -129,7 +101,7 @@ docker compose down -v
 
 ## نقشه راه سطح بالا
 
-1. تکمیل Backend Foundation، پیکربندی و تست اتصال MySQL/Redis.
+1. تکمیل Backend Foundation و تست اتصال MySQL/Redis.
 2. احراز هویت، RBAC و مدیریت کاربران.
 3. مدل داده و API مدیریت تجهیزات و منابع.
 4. پیاده‌سازی Syslog Receiver و Pipeline پردازش.

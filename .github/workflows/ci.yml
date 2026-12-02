@@ -66,12 +66,12 @@ jobs:
       - name: Install dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
       - name: Composer security audit
-        run: composer audit --locked --no-interaction
+        run: composer audit --no-interaction
       - name: Laravel Pint
         run: vendor/bin/pint --test
 
   laravel-tests:
-    name: Laravel Tests
+    name: Laravel Unit & Feature Tests
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -96,10 +96,47 @@ jobs:
           SESSION_DRIVER: array
           QUEUE_CONNECTION: sync
 
+  docker-integration:
+    name: Docker Runtime Integration
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Prepare environment
+        run: |
+          cp .env.example .env
+          sed -i 's/^APP_KEY=$/APP_KEY=base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=/' .env
+          sed -i 's/^MYSQL_PASSWORD=.*/MYSQL_PASSWORD=ci-mysql-password/' .env
+          sed -i 's/^DB_PASSWORD=.*/DB_PASSWORD=ci-mysql-password/' .env
+          sed -i 's/^MYSQL_ROOT_PASSWORD=.*/MYSQL_ROOT_PASSWORD=ci-root-password/' .env
+          sed -i 's/^REDIS_PASSWORD=.*/REDIS_PASSWORD=ci-redis-password/' .env
+      - name: Build and start full stack
+        run: docker compose up --build -d --wait --wait-timeout 180
+      - name: Verify API and live dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --silent --show-error --include http://127.0.0.1:8080/api/health || true
+          curl --silent --show-error --include http://127.0.0.1:8080/api/health/dependencies || true
+          response="$(curl --fail --retry 3 --retry-connrefused --retry-delay 2 http://127.0.0.1:8080/api/health/dependencies)"
+          echo "$response"
+          echo "$response" | grep -q '"status":"ok"'
+          echo "$response" | grep -q '"mysql":true'
+          echo "$response" | grep -q '"redis":true'
+      - name: Show service status on failure
+        if: failure()
+        run: |
+          docker compose ps
+          docker compose logs --no-color --tail=100
+          docker compose exec -T app sh -lc 'for file in storage/logs/*.log; do [ -f "$file" ] && { echo "--- $file ---"; tail -n 200 "$file"; }; done' || true
+      - name: Stop stack
+        if: always()
+        run: docker compose down -v
+
   build:
     name: Build Source Artifact
     runs-on: ubuntu-latest
-    needs: [docker-config, php-lint, composer-quality, laravel-tests]
+    needs: [docker-config, php-lint, composer-quality, laravel-tests, docker-integration]
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     steps:
       - name: Checkout

@@ -61,6 +61,8 @@ services:
     volumes:
       - .:/var/www/html
       - vendor_data:/var/www/html/vendor
+      - storage_data:/var/www/html/storage
+      - bootstrap_cache_data:/var/www/html/bootstrap/cache
     depends_on:
       mysql:
         condition: service_healthy
@@ -98,3 +100,5 @@ volumes:
   mysql_data:
   redis_data:
   vendor_data:
+  storage_data:
+  bootstrap_cache_data:
