@@ -1,0 +1,31 @@
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# Logs and runtime data
+*.log
+logs/
+tmp/
+.cache/
+
+# Dependencies and build output
+vendor/
+node_modules/
+dist/
+build/
+coverage/
+
+# Local container data / backups
+data/
+backups/
