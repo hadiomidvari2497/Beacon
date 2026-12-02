@@ -10,6 +10,7 @@ Beacon با هدف دریافت مستقیم لاگ از تجهیزات و سا�
 - MySQL 8.4 برای داده‌های مدیریتی و Redis 7 برای Queue/Cache در Docker Compose تعریف شده‌اند.
 - API سلامت در مسیر `GET /api/health` قرار دارد.
 - بررسی سلامت وابستگی‌های زنده در مسیر `GET /api/health/dependencies` قرار دارد و اتصال واقعی MySQL و Redis را بررسی می‌کند.
+- احراز هویت API با Bearer Token، هش امن توکن‌ها، خروج و کنترل دسترسی مبتنی بر نقش (RBAC) اضافه شده است.
 - CI شامل تست PHP، بررسی Composer، تست امنیت وابستگی‌ها، Pint و اجرای کامل Stack در Docker است.
 - Frontend، احراز هویت، RBAC، مدیریت تجهیزات و دریافت لاگ هنوز پیاده‌سازی نشده‌اند.
 
@@ -60,6 +61,25 @@ docker compose up -d --build --wait
 docker compose exec app php artisan key:generate
 docker compose up -d --force-recreate app
 ```
+
+راه‌اندازی هویت و ساخت اولین مدیر:
+
+```bash
+docker compose exec app php artisan migrate --seed
+docker compose exec app php artisan beacon:user-create "Beacon Admin" admin@example.com --role=admin
+```
+
+فرمان ساخت کاربر، رمز عبور را به‌صورت تعاملی دریافت می‌کند و حداقل ۱۲ کاراکتر می‌خواهد. نقش‌های اولیه `admin`، `operator` و `viewer` توسط Seeder ساخته می‌شوند.
+
+ورود و دریافت توکن:
+
+```bash
+curl -X POST http://localhost:8080/api/auth/login \\
+  -H 'Content-Type: application/json' \\
+  -d '{"email":"admin@example.com","password":"YOUR_PASSWORD","token_name":"cli"}'
+```
+
+توکن برگشتی را فقط در Secret Store امن نگه دارید؛ مقدار خام آن فقط هنگام صدور نمایش داده می‌شود. برای درخواست‌های محافظت‌شده از هدر `Authorization: Bearer <token>` استفاده کنید. مسیرهای `/api/auth/me` و `/api/auth/logout` به توکن معتبر نیاز دارند.
 
 بررسی API:
 
