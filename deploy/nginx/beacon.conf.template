@@ -1,0 +1,41 @@
+# Beacon — Nginx site (rendered by deploy/install.sh; placeholders are __NAME__).
+#   /      -> Vue single-page app (frontend/dist)
+#   /api/* -> Laravel via PHP-FPM
+#   /up    -> Laravel health route
+server {
+    listen __PORT__ default_server;
+    server_name __SERVER_NAME__;
+
+    root __APP_DIR__/frontend/dist;
+    index index.html;
+    charset utf-8;
+    client_max_body_size 10m;
+
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "SAMEORIGIN" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+
+    location ~ ^/(api/|up$) {
+        include fastcgi_params;
+        fastcgi_pass unix:__PHP_SOCK__;
+        fastcgi_param SCRIPT_FILENAME __APP_DIR__/public/index.php;
+        fastcgi_param SCRIPT_NAME /index.php;
+        fastcgi_param DOCUMENT_URI /index.php;
+        fastcgi_param DOCUMENT_ROOT __APP_DIR__/public;
+        fastcgi_read_timeout 60s;
+    }
+
+    location /assets/ {
+        expires 30d;
+        add_header Cache-Control "public, immutable";
+        try_files $uri =404;
+    }
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    location ~ /\.(?!well-known) {
+        deny all;
+    }
+}
