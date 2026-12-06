@@ -11,7 +11,7 @@
 ```bash
 cd frontend
 npm install
-npm run dev        # http://localhost:5173 ، درخواست‌های /api به 127.0.0.1:8080 پروکسی می‌شوند
+npm run dev        # http://localhost:5173 ، درخواست‌های /api به 127.0.0.1:8080 پروکسی می‌شوند (php artisan serve --port=8080)
 npm run build      # type-check + build
 ```
 
