@@ -108,6 +108,18 @@ curl http://localhost:8080/api/health/dependencies
 docker compose exec app vendor/bin/phpunit
 ```
 
+## Frontend
+
+پیش‌نیاز: Node.js 22 و بالاتر. برای اجرای رابط کاربری در حالت توسعه، ابتدا Backend را با Docker Compose بالا بیاورید (پورت `8080`)، سپس:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+رابط کاربری روی `http://localhost:5173` در دسترس است و درخواست‌های `/api` به Backend پروکسی می‌شوند. برای بررسی نوع‌ها و ساخت نسخه نهایی از `npm run build` استفاده کنید. جزئیات تم، زبان و جهت صفحه در [راهنمای Frontend](frontend/README.md) آمده است.
+
 ## توقف
 
 ```bash
@@ -146,6 +158,7 @@ docker compose down -v
 
 - [معماری اولیه و تصمیمات باز](docs/architecture.md)
 - [مدیریت تجهیزات و منابع](docs/device-management.md)
+- [راهنمای Frontend و تم](frontend/README.md)
 
 ## وضعیت Production
 
