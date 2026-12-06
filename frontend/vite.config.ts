@@ -10,7 +10,7 @@ export default defineConfig({
   },
   server: {
     port: 5173,
-    // Backend (nginx container) is exposed on 127.0.0.1:8080 by compose.yaml
+    // Dev backend: `php artisan serve --host=127.0.0.1 --port=8080`
     proxy: { '/api': { target: 'http://127.0.0.1:8080', changeOrigin: true } },
   },
 })
