@@ -1,27 +1,29 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import type { MessageKey } from '@/i18n/messages'
-import { currentUser, initializeAuth } from '@/composables/useAuth'
-import DashboardView from '@/views/DashboardView.vue'
-import DevicesView from '@/views/DevicesView.vue'
-import EventsView from '@/views/EventsView.vue'
-import AgentDownloadsView from '@/views/AgentDownloadsView.vue'
-import LoginView from '@/views/LoginView.vue'
+import { currentUser, hasRole, initializeAuth } from '@/composables/useAuth'
 
 declare module 'vue-router' {
   interface RouteMeta {
     titleKey?: MessageKey
     requiresAuth?: boolean
+    /** Roles allowed to open the page; omitted means any signed-in user. */
+    roles?: string[]
   }
 }
 
 export const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/login', name: 'login', component: LoginView, meta: { requiresAuth: false } },
-    { path: '/', name: 'dashboard', component: DashboardView, meta: { titleKey: 'nav.dashboard', requiresAuth: true } },
-    { path: '/devices', name: 'devices', component: DevicesView, meta: { titleKey: 'nav.devices', requiresAuth: true } },
-    { path: '/events', name: 'events', component: EventsView, meta: { titleKey: 'nav.explorer', requiresAuth: true } },
-    { path: '/agents', name: 'agents', component: AgentDownloadsView, meta: { titleKey: 'agents.title', requiresAuth: true } },
+    { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue'), meta: { requiresAuth: false } },
+    { path: '/', name: 'dashboard', component: () => import('@/views/DashboardView.vue'), meta: { titleKey: 'nav.dashboard', requiresAuth: true } },
+    { path: '/agents', name: 'agents', component: () => import('@/views/AgentDownloadsView.vue'), meta: { titleKey: 'agents.title', requiresAuth: true } },
+    { path: '/events', name: 'events', component: () => import('@/views/EventsView.vue'), meta: { titleKey: 'nav.explorer', requiresAuth: true } },
+    {
+      path: '/devices',
+      name: 'devices',
+      component: () => import('@/views/DevicesView.vue'),
+      meta: { titleKey: 'nav.devices', requiresAuth: true, roles: ['admin', 'operator'] },
+    },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 })
@@ -34,6 +36,10 @@ router.beforeEach(async (to) => {
   }
 
   if (to.name === 'login' && currentUser.value) {
+    return { name: 'dashboard' }
+  }
+
+  if (to.meta.roles && !hasRole(...to.meta.roles)) {
     return { name: 'dashboard' }
   }
 

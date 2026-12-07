@@ -1,254 +1,396 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import Button from 'primevue/button'
-import Column from 'primevue/column'
-import DataTable from 'primevue/datatable'
-import Dialog from 'primevue/dialog'
+import Drawer from 'primevue/drawer'
+import IconField from 'primevue/iconfield'
+import InputIcon from 'primevue/inputicon'
 import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
-import { apiRequest } from '@/composables/useAuth'
+import ToggleSwitch from 'primevue/toggleswitch'
+import { useToast } from 'primevue/usetoast'
+import EmptyState from '@/components/EmptyState.vue'
+import PageHeader from '@/components/PageHeader.vue'
+import SeverityBadge from '@/components/SeverityBadge.vue'
+import { apiRequest, hasRole } from '@/composables/useAuth'
+import { formatDateTime, formatDay, formatTime } from '@/composables/useFormat'
 import { useLocale } from '@/composables/useLocale'
+import { fetchAllDevices } from '@/lib/devices'
+import type { MessageKey } from '@/i18n/messages'
+import { severityKey, type DeviceRow, type EventRow } from '@/types'
 
-interface DeviceOption { uuid: string; name: string; ip_address: string | null }
-interface EventRow {
-  id: number
-  received_at: string
-  occurred_at: string | null
-  source_ip: string
-  hostname: string | null
-  facility: number | null
-  severity: number | null
-  severity_label: string | null
-  app_name: string | null
-  protocol: string | null
-  message: string
-  device: { uuid: string; name: string } | null
-  raw?: string
-  format?: string | null
+type Range = '15m' | '1h' | '24h' | '7d' | 'all' | 'custom'
+interface EventPage {
+  data: EventRow[]
+  meta: { per_page: number; next_cursor: string | null }
 }
-interface EventResponse { data: EventRow[]; meta: { next_cursor: string | null; prev_cursor: string | null } }
-interface DeviceResponse { data: { data: Array<{ uuid: string; name: string; ip_address: string | null }> } }
 
-const { t, n, locale } = useLocale()
-const events = ref<EventRow[]>([])
-const devices = ref<DeviceOption[]>([])
-const loading = ref(false)
+const PAGE_SIZE = 50
+const LIVE_MS = 5000
+const RANGE_MS: Record<Exclude<Range, 'all' | 'custom'>, number> = { '15m': 15 * 60_000, '1h': 3_600_000, '24h': 86_400_000, '7d': 604_800_000 }
+
+const { t, n, dir, ago } = useLocale()
+const toast = useToast()
+
+/** -1 and 'all' mean "no filter": PrimeVue Select only shows a label for a real option value. */
+const filters = reactive<{ q: string; severity: number; device: string; range: Range; from: string; to: string }>({
+  q: '',
+  from: '',
+  to: '',
+  severity: -1,
+  device: 'all',
+  range: '24h',
+})
+const live = ref(false)
+const rows = ref<EventRow[]>([])
+const cursor = ref<string | null>(null)
+const loading = ref(true)
 const loadingMore = ref(false)
-const pageError = ref('')
-const nextCursor = ref<string | null>(null)
-const query = ref('')
-const selectedDevice = ref<string | null>(null)
-const severityMax = ref<number | null>(null)
-const fromDate = ref('')
-const toDate = ref('')
-const selectedEvent = ref<EventRow | null>(null)
-const detailVisible = ref(false)
-const detailLoading = ref(false)
+const error = ref('')
+const devices = ref<DeviceRow[]>([])
+
+const canListDevices = hasRole('admin', 'operator')
 
 const severityOptions = computed(() => [
-  { label: t('events.severity'), value: null },
-  { label: t('events.critical'), value: 2 },
-  { label: t('events.errorLevel'), value: 3 },
-  { label: t('events.warning'), value: 4 },
-  { label: t('events.notice'), value: 5 },
-  { label: t('events.info'), value: 6 },
+  { label: t('ev.sev.all'), value: -1 },
+  ...([3, 4, 5, 6] as const).map((level) => ({ label: t(`ev.sev.${level}` as MessageKey), value: level as number })),
 ])
 const deviceOptions = computed(() => [
-  { label: t('events.device'), value: null },
-  ...devices.value.map((device) => ({ label: device.name + (device.ip_address ? ' · ' + device.ip_address : ''), value: device.uuid })),
+  { label: t('ev.device.all'), value: 'all' },
+  ...devices.value.map((d) => ({ label: d.ip_address ? `${d.name} · ${d.ip_address}` : d.name, value: d.uuid })),
 ])
+const rangeOptions = computed(() =>
+  (['15m', '1h', '24h', '7d', 'all', 'custom'] as Range[]).map((value) => ({ label: t(`ev.range.${value}` as MessageKey), value })),
+)
 
-function severityKey(value: number | null): string {
-  if (value === null) return 'debug'
-  if (value <= 2) return 'critical'
-  if (value === 3) return 'error'
-  if (value === 4) return 'warning'
-  if (value === 5) return 'notice'
-  if (value === 6) return 'info'
-  return 'debug'
+const filtersActive = computed(() => filters.q !== '' || filters.severity !== -1 || filters.device !== 'all' || filters.range !== '24h')
+
+function toIso(local: string): string | null {
+  const d = new Date(local)
+  return local && !Number.isNaN(d.getTime()) ? d.toISOString() : null
 }
-function severityText(value: number | null): string {
-  const key = severityKey(value)
-  const labels: Record<string, string> = {
-    critical: 'sev.critical', error: 'sev.error', warning: 'sev.warning',
-    notice: 'sev.notice', info: 'sev.info', debug: 'sev.debug',
+
+function query(after?: string | null): string {
+  const params = new URLSearchParams({ per_page: String(PAGE_SIZE) })
+  const q = filters.q.trim()
+  if (q) params.set('q', q)
+  if (filters.severity !== -1) params.set('severity_max', String(filters.severity))
+  if (filters.device !== 'all') params.set('device', filters.device)
+  if (filters.range === 'custom') {
+    const from = toIso(filters.from)
+    const to = toIso(filters.to)
+    if (from) params.set('from', from)
+    if (to) params.set('to', to)
+  } else if (filters.range !== 'all') {
+    params.set('from', new Date(Date.now() - RANGE_MS[filters.range]).toISOString())
   }
-  return t(labels[key] as never)
-}
-function formatDate(value: string | null): string {
-  if (!value) return '—'
-  return new Date(value).toLocaleString(locale.value === 'fa' ? 'fa-IR' : 'en-US')
-}
-function dateToIso(value: string, end = false): string | null {
-  if (!value) return null
-  const date = new Date(value)
-  if (end) date.setSeconds(59, 999)
-  return date.toISOString()
-}
-function buildParams(cursor?: string | null): string {
-  const params = new URLSearchParams({ per_page: '50' })
-  if (query.value.trim()) params.set('q', query.value.trim())
-  if (selectedDevice.value) params.set('device', selectedDevice.value)
-  if (severityMax.value !== null) params.set('severity_max', String(severityMax.value))
-  const from = dateToIso(fromDate.value)
-  const to = dateToIso(toDate.value, true)
-  if (from) params.set('from', from)
-  if (to) params.set('to', to)
-  if (cursor) params.set('cursor', cursor)
+  if (after) params.set('cursor', after)
   return params.toString()
 }
-async function loadDevices() {
+
+let generation = 0
+async function reload() {
+  const mine = ++generation
+  loading.value = true
+  error.value = ''
   try {
-    const response = await apiRequest<DeviceResponse>('/api/devices?per_page=100')
-    devices.value = response.data.data
-  } catch {
-    // Device filtering remains optional if the device list cannot be loaded.
+    const page = await apiRequest<EventPage>(`/api/events?${query()}`)
+    if (mine !== generation) return
+    rows.value = page.data
+    cursor.value = page.meta.next_cursor
+  } catch (cause) {
+    if (mine !== generation) return
+    error.value = cause instanceof Error && cause.message ? cause.message : t('ev.error')
+  } finally {
+    if (mine === generation) loading.value = false
   }
 }
-async function loadEvents(append = false) {
-  if (append ? loadingMore.value : loading.value) return
-  if (append) loadingMore.value = true
-  else {
-    loading.value = true
-    pageError.value = ''
-  }
+
+async function loadMore() {
+  if (!cursor.value || loadingMore.value) return
+  loadingMore.value = true
   try {
-    const params = buildParams(append ? nextCursor.value : null)
-    const response = await apiRequest<EventResponse>('/api/events?' + params)
-    events.value = append ? [...events.value, ...response.data] : response.data
-    nextCursor.value = response.meta.next_cursor
-  } catch (error) {
-    pageError.value = error instanceof Error ? error.message : t('events.error')
+    const page = await apiRequest<EventPage>(`/api/events?${query(cursor.value)}`)
+    rows.value = [...rows.value, ...page.data]
+    cursor.value = page.meta.next_cursor
+  } catch {
+    toast.add({ severity: 'error', summary: t('common.error'), detail: t('ev.error'), life: 5000 })
   } finally {
-    loading.value = false
     loadingMore.value = false
   }
 }
-function applyFilters() {
-  nextCursor.value = null
-  void loadEvents()
+
+/** Live tail: fetch the newest page and prepend whatever is newer than the top row. */
+async function tick() {
+  if (loading.value || loadingMore.value) return
+  try {
+    const page = await apiRequest<EventPage>(`/api/events?${query()}`)
+    const topId = rows.value[0]?.id ?? 0
+    const fresh = page.data.filter((event) => event.id > topId)
+    if (fresh.length === 0) return
+    if (fresh.length === page.data.length && rows.value.length > 0) {
+      rows.value = page.data
+      cursor.value = page.meta.next_cursor
+    } else {
+      rows.value = [...fresh, ...rows.value].slice(0, 1000)
+    }
+  } catch {
+    /* the next tick retries; a toast every 5 seconds would be noise */
+  }
 }
+
+let liveTimer: ReturnType<typeof setInterval> | undefined
+watch(live, (on) => {
+  clearInterval(liveTimer)
+  if (on) {
+    void reload()
+    liveTimer = setInterval(tick, LIVE_MS)
+  }
+})
+
+let debounce: ReturnType<typeof setTimeout> | undefined
+watch(
+  () => [filters.q, filters.severity, filters.device, filters.range, filters.from, filters.to],
+  () => {
+    clearTimeout(debounce)
+    debounce = setTimeout(reload, 350)
+  },
+)
+
 function clearFilters() {
-  query.value = ''
-  selectedDevice.value = null
-  severityMax.value = null
-  fromDate.value = ''
-  toDate.value = ''
-  nextCursor.value = null
-  void loadEvents()
+  Object.assign(filters, { q: '', severity: -1, device: 'all', range: '24h', from: '', to: '' })
 }
-async function openDetails(event: EventRow) {
-  selectedEvent.value = event
-  detailVisible.value = true
+
+onMounted(() => {
+  void reload()
+  if (canListDevices) fetchAllDevices().then((list) => (devices.value = list)).catch(() => undefined)
+})
+onBeforeUnmount(() => {
+  clearInterval(liveTimer)
+  clearTimeout(debounce)
+})
+
+// ----- detail drawer -----
+const drawerOpen = ref(false)
+const selected = ref<EventRow | null>(null)
+const detail = ref<EventRow | null>(null)
+const detailLoading = ref(false)
+const copied = ref('')
+
+async function open(event: EventRow) {
+  selected.value = event
+  detail.value = null
+  drawerOpen.value = true
   detailLoading.value = true
   try {
-    const response = await apiRequest<{ data: EventRow }>('/api/events/' + event.id)
-    selectedEvent.value = response.data
+    const response = await apiRequest<{ data: EventRow }>(`/api/events/${event.id}`)
+    if (selected.value?.id === event.id) detail.value = response.data
   } catch {
-    // The row still contains enough information to inspect the event.
+    /* the list row already shows everything except the raw text */
   } finally {
     detailLoading.value = false
   }
 }
-onMounted(() => {
-  void loadDevices()
-  void loadEvents()
+
+async function copy(label: string, text: string) {
+  try {
+    await navigator.clipboard.writeText(text)
+    copied.value = label
+    setTimeout(() => (copied.value = ''), 1800)
+  } catch {
+    toast.add({ severity: 'warn', summary: t('common.copy'), detail: text.slice(0, 80), life: 4000 })
+  }
+}
+
+const shown = computed(() => detail.value ?? selected.value)
+const fields = computed(() => {
+  const e = shown.value
+  if (!e) return []
+  return [
+    { key: 'ev.f.received' as MessageKey, value: formatDateTime(e.received_at) },
+    { key: 'ev.f.occurred' as MessageKey, value: e.occurred_at ? formatDateTime(e.occurred_at) : '—' },
+    { key: 'ev.f.device' as MessageKey, value: e.device?.name ?? t('ev.unknownDevice'), plain: true },
+    { key: 'ev.f.host' as MessageKey, value: e.hostname ?? '—' },
+    { key: 'ev.f.ip' as MessageKey, value: e.source_ip },
+    { key: 'ev.f.app' as MessageKey, value: e.app_name ?? '—' },
+    { key: 'ev.f.facility' as MessageKey, value: e.facility === null ? '—' : String(e.facility) },
+    { key: 'ev.f.protocol' as MessageKey, value: e.protocol.toUpperCase() },
+    { key: 'ev.f.format' as MessageKey, value: e.format ?? '—' },
+  ]
 })
 </script>
 
 <template>
   <div class="space-y-5">
-    <div class="flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h2 class="text-2xl font-bold">{{ t('events.title') }}</h2>
-        <p class="mt-1 text-sm text-(--app-muted)">{{ t('events.subtitle') }}</p>
-      </div>
-      <Button :label="t('events.refresh')" icon="pi pi-refresh" severity="secondary" outlined :loading="loading" @click="applyFilters" />
-    </div>
+    <PageHeader :title="t('ev.title')" :subtitle="t('ev.subtitle')" />
 
-    <section class="panel space-y-3 p-4">
-      <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        <InputText v-model="query" :placeholder="t('events.search')" class="w-full" @keydown.enter="applyFilters" />
-        <Select v-model="selectedDevice" :options="deviceOptions" option-label="label" option-value="value" class="w-full" />
-        <Select v-model="severityMax" :options="severityOptions" option-label="label" option-value="value" class="w-full" />
-        <label class="space-y-1 text-xs text-(--app-muted)">
-          <span>{{ t('events.from') }}</span>
-          <input v-model="fromDate" type="datetime-local" class="w-full rounded-lg border border-(--app-border) bg-(--app-bg) px-3 py-2 text-sm text-(--p-text-color)" />
-        </label>
-        <label class="space-y-1 text-xs text-(--app-muted)">
-          <span>{{ t('events.to') }}</span>
-          <input v-model="toDate" type="datetime-local" class="w-full rounded-lg border border-(--app-border) bg-(--app-bg) px-3 py-2 text-sm text-(--p-text-color)" />
-        </label>
-        <div class="flex flex-wrap items-end gap-2">
-          <Button :label="t('events.apply')" icon="pi pi-filter" @click="applyFilters" />
-          <Button :label="t('events.clear')" severity="secondary" text @click="clearFilters" />
-        </div>
-      </div>
+    <!-- Filters -->
+    <section class="panel flex flex-wrap items-center gap-3 p-3">
+      <IconField class="min-w-56 flex-1">
+        <InputIcon class="pi pi-search" />
+        <InputText v-model="filters.q" :placeholder="t('ev.search')" class="w-full" maxlength="200" :aria-label="t('ev.search')" />
+      </IconField>
+      <Select v-model="filters.severity" :options="severityOptions" option-label="label" option-value="value" class="w-full sm:w-44" :aria-label="t('ev.col.severity')" />
+      <Select
+        v-if="canListDevices"
+        v-model="filters.device"
+        :options="deviceOptions"
+        option-label="label"
+        option-value="value"
+        filter
+        class="w-full sm:w-48"
+        :aria-label="t('ev.f.device')"
+      />
+      <Select v-model="filters.range" :options="rangeOptions" option-label="label" option-value="value" class="w-full sm:w-44" :aria-label="t('ev.col.time')" />
+      <template v-if="filters.range === 'custom'">
+        <input v-model="filters.from" type="datetime-local" dir="ltr" class="custom-date" :aria-label="t('ev.range.from')">
+        <input v-model="filters.to" type="datetime-local" dir="ltr" class="custom-date" :aria-label="t('ev.range.to')">
+      </template>
+      <label class="flex cursor-pointer items-center gap-2 text-sm font-medium">
+        <ToggleSwitch v-model="live" />
+        {{ t('ev.live') }}
+      </label>
+      <Button icon="pi pi-refresh" :aria-label="t('common.refresh')" severity="secondary" variant="outlined" :loading="loading" @click="reload" />
     </section>
 
-    <div v-if="pageError" class="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-600 dark:text-red-300" role="alert">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <span>{{ pageError }}</span>
-        <Button :label="t('events.refresh')" icon="pi pi-refresh" severity="secondary" text size="small" @click="applyFilters" />
-      </div>
+    <div class="flex min-h-6 flex-wrap items-center justify-between gap-3 text-sm text-(--app-muted)">
+      <span class="num">{{ t('ev.count', { count: n(rows.length) + (cursor ? '+' : '') }) }}</span>
+      <span class="flex items-center gap-3">
+        <span>{{ live ? t('ev.live.on') : t('ev.live.off') }}</span>
+        <button v-if="filtersActive" type="button" class="font-medium text-(--p-primary-color) hover:underline" @click="clearFilters">{{ t('ev.clear') }}</button>
+      </span>
+    </div>
+
+    <div v-if="error" role="alert" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-(--bad)/35 bg-(--bad)/10 px-4 py-3 text-sm text-(--bad)">
+      <span>{{ error }}</span>
+      <Button :label="t('common.retry')" size="small" severity="secondary" variant="text" @click="reload" />
     </div>
 
     <section class="panel overflow-hidden">
-      <DataTable :value="events" :loading="loading" data-key="id" row-hover striped-rows scrollable table-style="min-width: 62rem" @row-click="({ data }) => openDetails(data)">
-        <template #empty>{{ loading ? t('events.loading') : t('events.empty') }}</template>
-        <Column field="received_at" :header="t('col.time')" style="width: 13rem">
-          <template #body="{ data }"><span class="text-xs text-(--app-muted)">{{ formatDate(data.received_at) }}</span></template>
-        </Column>
-        <Column field="hostname" :header="t('col.source')" style="width: 12rem">
-          <template #body="{ data }">
-            <div class="ltr-text">
-              <div class="mono text-sm">{{ data.hostname || data.source_ip }}</div>
-              <div class="mono text-xs text-(--app-muted)">{{ data.source_ip }}</div>
-            </div>
-          </template>
-        </Column>
-        <Column field="device.name" :header="t('events.deviceLabel')" style="width: 11rem">
-          <template #body="{ data }">{{ data.device?.name || '—' }}</template>
-        </Column>
-        <Column field="severity" :header="t('col.severity')" style="width: 8rem">
-          <template #body="{ data }">
-            <span class="rounded-md border px-2 py-1 text-xs font-semibold" :style="{ color: 'var(--sev-' + severityKey(data.severity) + ')', borderColor: 'color-mix(in srgb, var(--sev-' + severityKey(data.severity) + ') 35%, transparent)', background: 'color-mix(in srgb, var(--sev-' + severityKey(data.severity) + ') 12%, transparent)' }">{{ severityText(data.severity) }}</span>
-          </template>
-        </Column>
-        <Column field="message" :header="t('col.message')">
-          <template #body="{ data }"><span class="mono ltr-text block max-w-2xl truncate text-xs">{{ data.message }}</span></template>
-        </Column>
-        <Column :header="''" style="width: 3rem">
-          <template #body><i class="pi pi-chevron-left text-(--app-muted)" /></template>
-        </Column>
-      </DataTable>
-      <div v-if="!loading && events.length === 0 && !pageError" class="px-4 pb-4 text-center text-sm text-(--app-muted)">{{ t('events.empty') }}</div>
-      <div v-if="nextCursor" class="flex justify-center border-t border-(--app-border) p-4">
-        <Button :label="t('events.loadMore')" icon="pi pi-chevron-down" severity="secondary" outlined :loading="loadingMore" @click="loadEvents(true)" />
+      <div v-if="loading && rows.length === 0" class="space-y-px p-1" aria-busy="true">
+        <div v-for="i in 8" :key="i" class="h-11 animate-pulse bg-(--app-raised)/60" />
       </div>
-      <div class="border-t border-(--app-border) px-4 py-2 text-xs text-(--app-muted)">{{ n(events.length) }} {{ locale === 'fa' ? 'رویداد بارگذاری‌شده' : 'events loaded' }}</div>
+
+      <EmptyState
+        v-else-if="rows.length === 0"
+        icon="pi-search"
+        :title="t('ev.empty.title')"
+        :body="filtersActive ? t('ev.empty.filtered') : t('ev.empty.fresh')"
+      >
+        <Button v-if="filtersActive" :label="t('ev.clear')" severity="secondary" variant="outlined" @click="clearFilters" />
+      </EmptyState>
+
+      <div v-else class="overflow-x-auto">
+        <table class="w-full table-fixed border-collapse text-sm">
+          <thead>
+            <tr class="border-b border-(--app-border) bg-(--p-surface-50) text-xs text-(--app-muted) dark:bg-(--p-surface-800)">
+              <th class="w-32 px-4 py-2.5 text-start font-semibold">{{ t('ev.col.time') }}</th>
+              <th class="w-28 px-2 py-2.5 text-start font-semibold">{{ t('ev.col.severity') }}</th>
+              <th class="hidden w-40 px-2 py-2.5 text-start font-semibold md:table-cell">{{ t('ev.col.host') }}</th>
+              <th class="hidden w-32 px-2 py-2.5 text-start font-semibold xl:table-cell">{{ t('ev.col.app') }}</th>
+              <th class="px-2 py-2.5 text-left font-semibold">{{ t('ev.col.message') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="event in rows"
+              :key="event.id"
+              class="log-row cursor-pointer border-b border-(--app-border-soft) last:border-0"
+              :style="{ '--c': `var(--sev-${severityKey(event.severity)})` }"
+              tabindex="0"
+              role="button"
+              :aria-label="`${formatTime(event.received_at)} ${event.message.slice(0, 80)}`"
+              @click="open(event)"
+              @keydown.enter.prevent="open(event)"
+              @keydown.space.prevent="open(event)"
+            >
+              <td class="px-4 py-2 align-top" dir="ltr">
+                <span class="num mono block text-[0.8125rem]">{{ formatTime(event.received_at) }}</span>
+                <span class="num mono block text-[0.6875rem] text-(--app-muted)">{{ formatDay(event.received_at) }}</span>
+              </td>
+              <td class="px-2 py-2 align-top"><SeverityBadge :severity="severityKey(event.severity)" /></td>
+              <td class="mono hidden px-2 py-2 align-top text-[0.8125rem] md:table-cell">
+                <span class="log-text block truncate">{{ event.hostname || event.device?.name || event.source_ip }}</span>
+              </td>
+              <td class="mono hidden px-2 py-2 align-top text-[0.8125rem] text-(--app-muted) xl:table-cell">
+                <span class="log-text block truncate">{{ event.app_name || '—' }}</span>
+              </td>
+              <td class="mono px-2 py-2 align-top text-[0.8125rem]">
+                <span class="log-text line-clamp-2 break-words md:line-clamp-1">{{ event.message }}</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div v-if="rows.length > 0" class="flex justify-center border-t border-(--app-border-soft) p-3">
+        <Button v-if="cursor" :label="t('ev.loadMore')" icon="pi pi-angle-down" severity="secondary" variant="text" :loading="loadingMore" @click="loadMore" />
+        <span v-else class="py-1.5 text-sm text-(--app-muted)">{{ t('ev.end') }}</span>
+      </div>
     </section>
 
-    <Dialog v-model:visible="detailVisible" modal :header="t('events.details')" :style="{ width: 'min(94vw, 52rem)' }">
-      <div v-if="selectedEvent" class="space-y-4">
-        <div v-if="detailLoading" class="text-sm text-(--app-muted)">{{ t('events.loading') }}</div>
-        <div class="grid gap-3 sm:grid-cols-2">
-          <div><div class="text-xs text-(--app-muted)">{{ t('col.time') }}</div><div class="mt-1 text-sm">{{ formatDate(selectedEvent.received_at) }}</div></div>
-          <div><div class="text-xs text-(--app-muted)">{{ t('events.deviceLabel') }}</div><div class="mt-1 text-sm">{{ selectedEvent.device?.name || '—' }}</div></div>
-          <div><div class="text-xs text-(--app-muted)">{{ t('events.hostname') }}</div><div class="mono ltr-text mt-1 text-sm">{{ selectedEvent.hostname || '—' }}</div></div>
-          <div><div class="text-xs text-(--app-muted)">{{ t('events.sourceIp') }}</div><div class="mono ltr-text mt-1 text-sm">{{ selectedEvent.source_ip }}</div></div>
-          <div><div class="text-xs text-(--app-muted)">{{ t('events.protocol') }}</div><div class="mt-1 text-sm">{{ selectedEvent.protocol || '—' }}</div></div>
-          <div><div class="text-xs text-(--app-muted)">{{ t('events.facility') }}</div><div class="mt-1 text-sm">{{ selectedEvent.facility ?? '—' }}</div></div>
+    <Drawer v-model:visible="drawerOpen" :position="dir === 'rtl' ? 'left' : 'right'" :header="t('ev.detail.title')" :style="{ width: 'min(100vw, 40rem)' }">
+      <div v-if="shown" class="space-y-6">
+        <div class="flex flex-wrap items-center gap-3">
+          <SeverityBadge :severity="severityKey(shown.severity)" />
+          <span class="num mono text-sm" dir="ltr">{{ formatDateTime(shown.received_at) }}</span>
+          <span class="text-sm text-(--app-muted)">{{ ago(shown.received_at) }}</span>
         </div>
-        <div>
-          <div class="mb-1 text-xs text-(--app-muted)">{{ t('col.message') }}</div>
-          <pre class="ltr-text mono max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-(--app-bg) p-3 text-xs">{{ selectedEvent.message }}</pre>
-        </div>
-        <div v-if="selectedEvent.raw">
-          <div class="mb-1 text-xs text-(--app-muted)">{{ t('events.raw') }}</div>
-          <pre class="ltr-text mono max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-(--app-bg) p-3 text-xs">{{ selectedEvent.raw }}</pre>
-        </div>
+
+        <section>
+          <div class="mb-1.5 flex items-center justify-between">
+            <h3 class="text-sm font-bold">{{ t('ev.f.message') }}</h3>
+            <Button
+              :label="copied === 'message' ? t('common.copied') : t('common.copy')"
+              :icon="copied === 'message' ? 'pi pi-check' : 'pi pi-copy'"
+              size="small"
+              severity="secondary"
+              variant="text"
+              @click="copy('message', shown.message)"
+            />
+          </div>
+          <pre class="mono log-text max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-(--app-border) bg-(--app-bg) p-3 text-[0.8125rem] leading-relaxed">{{ shown.message }}</pre>
+        </section>
+
+        <dl class="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
+          <div v-for="field in fields" :key="field.key" class="min-w-0">
+            <dt class="text-xs text-(--app-muted)">{{ t(field.key) }}</dt>
+            <dd class="truncate font-medium" :class="field.plain ? '' : 'mono ltr-text text-[0.8125rem]'">{{ field.value }}</dd>
+          </div>
+        </dl>
+
+        <section>
+          <div class="mb-1.5 flex items-center justify-between">
+            <h3 class="text-sm font-bold">{{ t('ev.f.raw') }}</h3>
+            <Button
+              v-if="detail?.raw"
+              :label="copied === 'raw' ? t('common.copied') : t('common.copy')"
+              :icon="copied === 'raw' ? 'pi pi-check' : 'pi pi-copy'"
+              size="small"
+              severity="secondary"
+              variant="text"
+              @click="copy('raw', detail.raw ?? '')"
+            />
+          </div>
+          <p v-if="detailLoading" class="text-sm text-(--app-muted)">{{ t('ev.detail.loadingRaw') }}</p>
+          <pre v-else-if="detail?.raw" class="mono log-text max-h-72 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-(--app-border) bg-(--app-bg) p-3 text-xs leading-relaxed text-(--app-muted)">{{ detail.raw }}</pre>
+        </section>
       </div>
-    </Dialog>
+    </Drawer>
   </div>
 </template>
+
+<style scoped>
+.custom-date {
+  height: 2.5rem;
+  border: 1px solid var(--app-border);
+  border-radius: var(--p-border-radius-md);
+  background: var(--app-panel);
+  padding: 0 0.7rem;
+  color: var(--p-text-color);
+  font-size: 0.875rem;
+}
+.custom-date:focus {
+  outline: none;
+  border-color: var(--p-primary-color);
+}
+</style>

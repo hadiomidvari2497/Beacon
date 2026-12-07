@@ -9,6 +9,23 @@ export interface AuthUser {
 
 const TOKEN_KEY = 'beacon.access_token'
 
+/** Error thrown for any non-2xx API response; `status` lets views react to 403/422 without string matching. */
+export class ApiError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+    public readonly errors?: Record<string, string[]>,
+  ) {
+    super(message)
+    this.name = 'ApiError'
+  }
+}
+
+export function hasRole(...roles: string[]): boolean {
+  const mine = currentUser.value?.roles ?? []
+  return roles.some((role) => mine.includes(role))
+}
+
 export const currentUser = ref<AuthUser | null>(null)
 export const authReady = ref(false)
 
@@ -39,11 +56,11 @@ async function api<T>(path: string, init: RequestInit = {}, token = readToken())
   const payload = await response.json().catch(() => ({}))
 
   if (!response.ok) {
-    if (response.status === 401) {
+    if (response.status === 401 && token) {
       saveToken(null)
       currentUser.value = null
     }
-    throw new Error(payload.message || `Request failed (${response.status})`)
+    throw new ApiError(response.status, payload.message || `Request failed (${response.status})`, payload.errors)
   }
 
   return payload as T
