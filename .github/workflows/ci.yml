@@ -25,6 +25,8 @@ jobs:
         run: for f in deploy/*.sh; do bash -n "$f"; done
       - name: ShellCheck
         run: shellcheck -x deploy/*.sh
+      - name: Redis persistence configuration tests
+        run: bash deploy/tests/test-redis-persistence.sh
 
   php-lint:
     name: PHP Syntax
