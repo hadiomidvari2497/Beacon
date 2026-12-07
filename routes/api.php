@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\AgentDownloadController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\DeviceController;
+use App\Http\Controllers\Api\RemoteAgentInstallationController;
 use App\Http\Controllers\Api\EventController;
 use App\Http\Controllers\Api\HealthController;
 use App\Http\Controllers\Api\IngestStatusController;
@@ -33,7 +34,9 @@ Route::middleware('auth.api')->group(function (): void {
 
     Route::middleware('role:admin,operator')->group(function (): void {
         Route::get('/ingest/status', IngestStatusController::class)->name('api.ingest.status');
-        Route::apiResource('devices', DeviceController::class);\n        Route::post('/devices/{device}/ssh/test', [RemoteAgentInstallationController::class, 'test'])\n            ->name('api.devices.ssh.test');\n        Route::post('/devices/{device}/ssh/install', [RemoteAgentInstallationController::class, 'install'])\n            ->name('api.devices.ssh.install');
+        Route::apiResource('devices', DeviceController::class);
+        Route::post('/devices/{device}/ssh/test', [RemoteAgentInstallationController::class, 'test'])\n            ->name('api.devices.ssh.test');
+        Route::post('/devices/{device}/ssh/install', [RemoteAgentInstallationController::class, 'install'])\n            ->name('api.devices.ssh.install');
         Route::post('/devices/{device}/token/rotate', [DeviceController::class, 'rotateToken'])
             ->name('api.devices.token.rotate');
         Route::apiResource('devices.sources', SourceController::class)
