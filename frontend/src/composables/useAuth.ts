@@ -74,7 +74,7 @@ export async function downloadApiFile(path: string, filename: string): Promise<v
   document.body.appendChild(link)
   link.click()
   link.remove()
-  URL.revokeObjectURL(url)
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 export async function login(email: string, password: string): Promise<void> {
