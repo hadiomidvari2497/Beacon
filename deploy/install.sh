@@ -158,26 +158,6 @@ Beacon is installed.
   Update      : sudo ./deploy/update.sh
   Create user : cd ${APP_DIR} && sudo -u www-data php artisan beacon:user-create "Name" email --role=admin
 DONE
-; then redis_ready=1; break; fi
-    sleep 2
-done
-[ "$redis_ready" -eq 1 ] || die "Redis did not become ready after configuration."
-redis_aof="$(redis-cli -h 127.0.0.1 -a "$REDIS_PASS" --no-auth-warning --raw CONFIG GET appendonly | tail -n1)"
-redis_fsync="$(redis-cli -h 127.0.0.1 -a "$REDIS_PASS" --no-auth-warning --raw CONFIG GET appendfsync | tail -n1)"
-[ "$redis_aof" = "yes" ] || die "Redis appendonly is not enabled (reported: $redis_aof)."
-[ "$redis_fsync" = "everysec" ] || die "Redis appendfsync is not everysec (reported: $redis_fsync)."
-
-log "Installing PHP dependencies"
-composer_install
-fix_permissions
-
-log "Migrating database"
-artisan migrate --seed --force
-artisan optimize
-
-build_frontend
-
-log "Configuring nginx"
 systemctl enable --now "php${PHP_VERSION}-fpm" nginx
 sed -e "s|__APP_DIR__|${APP_DIR}|g" \
     -e "s|__PORT__|${BEACON_PORT}|g" \
