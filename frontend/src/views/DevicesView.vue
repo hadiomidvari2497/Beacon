@@ -30,6 +30,8 @@ interface SourceTypeOption { label: string; value: string }
 const { t, n, ago } = useLocale()
 const rows = ref<DeviceRow[]>([])
 const loading = ref(false)
+const savingDevice = ref(false)
+const savingSource = ref(false)
 const pageError = ref('')
 const notice = ref('')
 const filters = ref({ global: { value: null as string | null, matchMode: FilterMatchMode.CONTAINS } })
@@ -71,6 +73,8 @@ function openDeviceDialog() {
 }
 
 async function submitDevice() {
+  if (savingDevice.value) return
+  savingDevice.value = true
   pageError.value = ''
   try {
     const result = await apiRequest<{ data: DeviceRow; agent_token: string }>('/api/devices', {
@@ -98,6 +102,8 @@ async function submitDevice() {
     await loadDevices()
   } catch (error) {
     pageError.value = error instanceof Error ? error.message : t('dev.loadError')
+  } finally {
+    savingDevice.value = false
   }
 }
 
@@ -109,7 +115,8 @@ function openSourceDialog(device: DeviceRow) {
 }
 
 async function submitSource() {
-  if (!selectedDevice.value) return
+  if (!selectedDevice.value || savingSource.value) return
+  savingSource.value = true
   pageError.value = ''
   try {
     await apiRequest('/api/devices/' + selectedDevice.value.id + '/sources', {
@@ -121,6 +128,8 @@ async function submitSource() {
     await loadDevices()
   } catch (error) {
     pageError.value = error instanceof Error ? error.message : t('dev.source.error')
+  } finally {
+    savingSource.value = false
   }
 }
 
@@ -226,7 +235,8 @@ onMounted(loadDevices)
         </div>
         <div class="space-y-1">
           <label for="device-ip" class="text-sm font-medium">{{ t('dev.form.ip') }}</label>
-          <InputText id="device-ip" v-model="deviceForm.ip_address" class="w-full" placeholder="192.0.2.10" :required="deviceForm.createSyslog" />
+          <InputText id="device-ip" v-model="deviceForm.ip_address" class="w-full" placeholder="192.0.2.10" :required="deviceForm.createSyslog" autocomplete="off" />
+          <p class="text-xs text-(--app-muted)">{{ t('dev.form.ipHelp') }}</p>
         </div>
         <div class="space-y-1">
           <label for="device-platform" class="text-sm font-medium">{{ t('dev.form.platform') }}</label>
@@ -238,7 +248,7 @@ onMounted(loadDevices)
         </label>
         <div class="flex justify-end gap-2 pt-2">
           <Button type="button" :label="t('dev.form.cancel')" severity="secondary" text @click="deviceDialog = false" />
-          <Button type="submit" :label="t('dev.form.submit')" icon="pi pi-check" />
+          <Button type="submit" :label="savingDevice ? t('dev.form.saving') : t('dev.form.submit')" icon="pi pi-check" :loading="savingDevice" :disabled="savingDevice" />
         </div>
       </form>
     </Dialog>
@@ -252,10 +262,11 @@ onMounted(loadDevices)
         <div class="space-y-1">
           <label for="source-type" class="text-sm font-medium">{{ t('dev.source.type') }}</label>
           <Select id="source-type" v-model="sourceForm.type" :options="sourceTypes" option-label="label" option-value="value" class="w-full" />
+          <p class="text-xs text-(--app-muted)">{{ t('dev.source.collectorNote') }}</p>
         </div>
         <div class="flex justify-end gap-2 pt-2">
           <Button type="button" :label="t('dev.form.cancel')" severity="secondary" text @click="sourceDialog = false" />
-          <Button type="submit" :label="t('dev.source.submit')" icon="pi pi-check" />
+          <Button type="submit" :label="savingSource ? t('dev.form.saving') : t('dev.source.submit')" icon="pi pi-check" :loading="savingSource" :disabled="savingSource" />
         </div>
       </form>
     </Dialog>
