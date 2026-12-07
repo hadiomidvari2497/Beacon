@@ -1,101 +1,84 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-
 SERVICE_NAME="beacon-agent"
 CONFIG_FILE="/etc/beacon-agent.conf"
 AGENT_DIR="/opt/beacon-agent"
-SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-AGENT_SOURCE="${SCRIPT_DIR}/beacon-agent.sh"
+SCRIPT_DIR="$(cd -- "$(dirname -- "\${BASH_SOURCE[0]}")" && pwd)"
+AGENT_SOURCE="\${SCRIPT_DIR}/beacon-agent.sh"
+INIT_SCRIPT="/etc/init.d/\${SERVICE_NAME}"
 
 usage() {
-  cat <<'EOF'
-Beacon Agent installer
-
-Usage:
-  sudo ./install.sh --url https://beacon.example.com --device-id 123 --token DEVICE_TOKEN
-
-Options:
-  --url         Beacon base URL
-  --device-id   Numeric device ID shown in Beacon
-  --token       Agent token shown once when the device is created
-EOF
+  echo "Usage: sudo bash install.sh --url https://BEACON_HOST --device-id ID --token TOKEN"
 }
-
-BEACON_URL=""
-DEVICE_ID=""
-AGENT_TOKEN=""
+BEACON_URL=""; DEVICE_ID=""; AGENT_TOKEN=""
 while (($#)); do
   case "$1" in
-    --url) BEACON_URL="${2:?Missing value for --url}"; shift 2 ;;
-    --device-id) DEVICE_ID="${2:?Missing value for --device-id}"; shift 2 ;;
-    --token) AGENT_TOKEN="${2:?Missing value for --token}"; shift 2 ;;
+    --url) BEACON_URL="\${2:?Missing --url}"; shift 2 ;;
+    --device-id) DEVICE_ID="\${2:?Missing --device-id}"; shift 2 ;;
+    --token) AGENT_TOKEN="\${2:?Missing --token}"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
   esac
 done
+[[ $EUID -eq 0 ]] || { echo "Run as root." >&2; exit 1; }
 
-if [[ $EUID -ne 0 ]]; then
-  echo "Run this installer with sudo or as root." >&2
-  exit 1
+OS_ID=""
+if [[ -r /etc/os-release ]]; then
+  # shellcheck source=/dev/null
+  . /etc/os-release
+  OS_ID="\${ID:-}"
+elif [[ -r /etc/centos-release ]]; then
+  OS_ID="centos"
 fi
-if [[ ! -r /etc/os-release ]]; then
-  echo "Cannot identify operating system (/etc/os-release missing)." >&2
-  exit 1
-fi
-# shellcheck source=/dev/null
-source /etc/os-release
-if [[ "${ID:-}" != "ubuntu" ]]; then
-  echo "This installer currently supports Ubuntu. Detected: ${PRETTY_NAME:-unknown}" >&2
-  exit 1
-fi
-if ! command -v systemctl >/dev/null 2>&1 || [[ ! -d /run/systemd/system ]]; then
-  echo "A running systemd instance is required." >&2
-  exit 1
-fi
-if [[ ! $BEACON_URL =~ ^https?://[^[:space:]]+$ ]]; then
-  echo "--url must be a valid http:// or https:// URL." >&2
-  exit 2
-fi
-if [[ ! $DEVICE_ID =~ ^[0-9]+$ ]]; then
-  echo "--device-id must be numeric." >&2
-  exit 2
-fi
-if [[ -z $AGENT_TOKEN || $AGENT_TOKEN =~ [[:space:]] ]]; then
-  echo "A valid --token is required." >&2
-  exit 2
-fi
-if [[ ! -f $AGENT_SOURCE ]]; then
-  echo "Agent script not found: $AGENT_SOURCE" >&2
-  exit 1
-fi
+case "$OS_ID" in
+  ubuntu|centos|rhel|rocky|almalinux|ol) ;;
+  *) echo "Unsupported distribution: \${PRETTY_NAME:-\${OS_ID:-unknown}}" >&2; exit 1 ;;
+esac
+[[ $BEACON_URL =~ ^https?://[^[:space:]]+$ ]] || { echo "Invalid --url." >&2; exit 2; }
+[[ $DEVICE_ID =~ ^[0-9]+$ ]] || { echo "--device-id must be numeric." >&2; exit 2; }
+[[ -n $AGENT_TOKEN && ! $AGENT_TOKEN =~ [[:space:]] ]] || { echo "Invalid --token." >&2; exit 2; }
+[[ -f $AGENT_SOURCE ]] || { echo "Missing $AGENT_SOURCE" >&2; exit 1; }
 
 if ! command -v curl >/dev/null 2>&1; then
-  apt-get update
-  DEBIAN_FRONTEND=noninteractive apt-get install -y curl ca-certificates
+  if command -v apt-get >/dev/null 2>&1; then
+    apt-get update
+    DEBIAN_FRONTEND=noninteractive apt-get install -y curl ca-certificates
+  elif command -v dnf >/dev/null 2>&1; then
+    dnf install -y curl ca-certificates
+  elif command -v yum >/dev/null 2>&1; then
+    yum install -y curl ca-certificates
+  else
+    echo "curl missing; no supported package manager found." >&2
+    exit 1
+  fi
 fi
+command -v curl >/dev/null 2>&1 || { echo "curl installation failed." >&2; exit 1; }
 
+NOLOGIN="/sbin/nologin"
+[[ -x "$NOLOGIN" ]] || NOLOGIN="/usr/sbin/nologin"
+[[ -x "$NOLOGIN" ]] || NOLOGIN="/bin/false"
 install -d -m 0755 "$AGENT_DIR"
 install -m 0755 "$AGENT_SOURCE" "$AGENT_DIR/beacon-agent.sh"
 {
-  printf 'BEACON_URL=%q\n' "${BEACON_URL%/}"
+  printf 'BEACON_URL=%q\n' "\${BEACON_URL%/}"
   printf 'DEVICE_ID=%q\n' "$DEVICE_ID"
   printf 'AGENT_TOKEN=%q\n' "$AGENT_TOKEN"
 } > "$CONFIG_FILE"
 if ! id beacon-agent >/dev/null 2>&1; then
-  useradd --system --no-create-home --home-dir /var/lib/beacon-agent --shell /usr/sbin/nologin beacon-agent
+  useradd --system --no-create-home --home-dir /var/lib/beacon-agent --shell "$NOLOGIN" beacon-agent
 fi
 chown root:beacon-agent "$CONFIG_FILE"
 chmod 0640 "$CONFIG_FILE"
 
-cat > "/etc/systemd/system/${SERVICE_NAME}.service" <<EOF
+if command -v systemctl >/dev/null 2>&1 && [[ -d /run/systemd/system ]]; then
+  cat > "/etc/systemd/system/\${SERVICE_NAME}.service" <<EOF
 [Unit]
 Description=Beacon Monitoring Agent
 Wants=network-online.target
 After=network-online.target
-
 [Service]
 Type=simple
-ExecStart=${AGENT_DIR}/beacon-agent.sh
+ExecStart=\${AGENT_DIR}/beacon-agent.sh
 Restart=always
 RestartSec=10
 User=beacon-agent
@@ -106,13 +89,56 @@ ProtectSystem=strict
 ProtectHome=true
 ReadWritePaths=/var/lib/beacon-agent
 StateDirectory=beacon-agent
-
 [Install]
 WantedBy=multi-user.target
 EOF
-
-systemctl daemon-reload
-systemctl enable --now "$SERVICE_NAME"
-echo "Beacon Agent installed and enabled."
-echo "Check status: systemctl status $SERVICE_NAME"
-echo "View logs:    journalctl -u $SERVICE_NAME -f"
+  systemctl daemon-reload
+  systemctl enable --now "$SERVICE_NAME"
+  echo "Beacon Agent installed with systemd. Check: systemctl status $SERVICE_NAME"
+else
+  cat > "$INIT_SCRIPT" <<'EOF'
+#!/bin/sh
+# chkconfig: 345 90 10
+# description: Beacon Monitoring Agent
+AGENT="/opt/beacon-agent/beacon-agent.sh"
+PIDFILE="/var/run/beacon-agent.pid"
+LOGFILE="/var/log/beacon-agent.log"
+AGENT_USER="beacon-agent"
+running() {
+  [ -s "$PIDFILE" ] || return 1
+  PID="$(cat "$PIDFILE" 2>/dev/null)"
+  [ -n "$PID" ] && kill -0 "$PID" 2>/dev/null
+}
+start_agent() {
+  if running; then echo "Beacon Agent already running."; return 0; fi
+  rm -f "$PIDFILE"
+  touch "$LOGFILE"; chown "$AGENT_USER":"$AGENT_USER" "$LOGFILE"
+  su -s /bin/bash -c "nohup '$AGENT' >> '$LOGFILE' 2>&1 & echo \\$!" "$AGENT_USER" > "$PIDFILE"
+  sleep 1
+  running || { rm -f "$PIDFILE"; echo "Agent failed to start; inspect $LOGFILE." >&2; return 1; }
+  echo "Beacon Agent started."
+}
+stop_agent() {
+  if ! running; then rm -f "$PIDFILE"; echo "Beacon Agent is stopped."; return 0; fi
+  PID="$(cat "$PIDFILE")"; kill "$PID" 2>/dev/null || true
+  COUNT=0
+  while kill -0 "$PID" 2>/dev/null && [ "$COUNT" -lt 10 ]; do sleep 1; COUNT=$((COUNT + 1)); done
+  kill -9 "$PID" 2>/dev/null || true
+  rm -f "$PIDFILE"; echo "Beacon Agent stopped."
+}
+case "$1" in
+  start) start_agent ;;
+  stop) stop_agent ;;
+  restart) stop_agent; start_agent ;;
+  status) running && echo "Beacon Agent is running." || { echo "Beacon Agent is stopped."; exit 3; } ;;
+  *) echo "Usage: $0 {start|stop|restart|status}"; exit 2 ;;
+esac
+EOF
+  chmod 0755 "$INIT_SCRIPT"
+  if command -v chkconfig >/dev/null 2>&1; then
+    chkconfig --add "$SERVICE_NAME" 2>/dev/null || true
+    chkconfig "$SERVICE_NAME" on
+  fi
+  "$INIT_SCRIPT" start
+  echo "Beacon Agent installed with SysVinit. Check: $INIT_SCRIPT status"
+fi
