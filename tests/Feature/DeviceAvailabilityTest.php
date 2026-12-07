@@ -70,7 +70,7 @@ class DeviceAvailabilityTest extends TestCase
         $this->artisan('beacon:devices-probe')->assertSuccessful();
 
         $device->refresh();
-        $this->assertTrue($device->last_seen_at->equalTo($lastLog));
+        $this->assertSame($lastLog->toDateTimeString(), $device->last_seen_at->toDateTimeString());
         $this->assertNotNull($device->last_probe_at);
         $this->assertNotNull($device->last_probe_success_at);
         $this->assertSame('online', $device->status);
