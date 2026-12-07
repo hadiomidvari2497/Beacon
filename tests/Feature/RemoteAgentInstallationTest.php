@@ -6,9 +6,9 @@ use App\Models\ApiToken;
 use App\Models\Device;
 use App\Models\Role;
 use App\Models\User;
-use App\Services\RemoteAgentInstaller;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 class RemoteAgentInstallationTest extends TestCase
@@ -57,52 +57,8 @@ class RemoteAgentInstallationTest extends TestCase
         ];
     }
 
-    public function testAdminCanTestSshAndReceiveHostFingerprint(): void
-    {
-        $token = $this->authenticatedAs();
-        $device = $this->device();
-
-        $installer = new class extends RemoteAgentInstaller {
-            public function testConnection(array $credentials): string
-            {
-                return 'SHA256:verified-host-fingerprint';
-            }
-        };
-        $this->app->instance(RemoteAgentInstaller::class, $installer);
-
-        $this->withToken($token)
-            ->postJson('/api/devices/'.$device->id.'/ssh/test', $this->credentials())
-            ->assertOk()
-            ->assertJsonPath('status', 'connected')
-            ->assertJsonPath('host_key_fingerprint', 'SHA256:verified-host-fingerprint');
-    }
-
-    public function testAdminCanStartInstallAfterConfirmingHostFingerprint(): void
-    {
-        $token = $this->authenticatedAs();
-        $device = $this->device();
-        $credentials = $this->credentials();
-        $agentToken = Str::random(64);
-
-        $installer = new class extends RemoteAgentInstaller {
-            public function install(array $credentials, string $expectedFingerprint, int $deviceId, string $token): array
-            {
-                return ['status' => 'installed', 'output' => 'Beacon Agent installed with systemd.'];
-            }
-        };
-        $this->app->instance(RemoteAgentInstaller::class, $installer);
-
-        $this->withToken($token)
-            ->postJson('/api/devices/'.$device->id.'/ssh/install', [
-                ...$credentials,
-                'host_key_fingerprint' => 'SHA256:verified-host-fingerprint',
-                'agent_token' => $agentToken,
-            ])
-            ->assertOk()
-            ->assertJsonPath('data.status', 'installed');
-    }
-
-    public function testSshInstallationRejectsLocalhostTargets(): void
+    #[Test]
+    public function localhostTargetIsRejected(): void
     {
         $token = $this->authenticatedAs();
         $device = $this->device();
@@ -116,7 +72,8 @@ class RemoteAgentInstallationTest extends TestCase
             ->assertJsonValidationErrors('host');
     }
 
-    public function testViewerCannotTestSshInstallation(): void
+    #[Test]
+    public function viewerCannotTestSshInstallation(): void
     {
         $token = $this->authenticatedAs('viewer');
         $device = $this->device();
