@@ -8,3 +8,5 @@ Artisan::command('beacon:about', function (): void {
 })->purpose('Display Beacon application status');
 
 Schedule::command('beacon:logs-prune')->dailyAt('03:30')->withoutOverlapping();
+
+Schedule::command('beacon:devices-probe')->everyMinute()->withoutOverlapping(2);
