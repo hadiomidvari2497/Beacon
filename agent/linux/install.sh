@@ -36,10 +36,10 @@ if [[ -r /etc/os-release ]]; then
 elif [[ -r /etc/centos-release ]]; then
   OS_ID="centos"
 fi
-case "$OS_ID" in
-  ubuntu|centos|rhel|rocky|almalinux|ol) ;;
-  *) echo "Unsupported distribution: ${PRETTY_NAME:-${OS_ID:-unknown}}" >&2; exit 1 ;;
-esac
+if [[ "$(uname -s)" != "Linux" || -z "$OS_ID" ]]; then
+  echo "A Linux distribution with /etc/os-release is required." >&2
+  exit 1
+fi
 [[ $BEACON_URL =~ ^https?://[^[:space:]]+$ ]] || { echo "Invalid --url." >&2; exit 2; }
 [[ $DEVICE_ID =~ ^[0-9]+$ ]] || { echo "--device-id must be numeric." >&2; exit 2; }
 [[ -n $AGENT_TOKEN && ! $AGENT_TOKEN =~ [[:space:]] ]] || { echo "Invalid --token." >&2; exit 2; }
@@ -53,6 +53,12 @@ if ! command -v curl >/dev/null 2>&1; then
     dnf install -y curl ca-certificates
   elif command -v yum >/dev/null 2>&1; then
     yum install -y curl ca-certificates
+  elif command -v zypper >/dev/null 2>&1; then
+    zypper --non-interactive install curl ca-certificates
+  elif command -v apk >/dev/null 2>&1; then
+    apk add --no-cache curl ca-certificates
+  elif command -v pacman >/dev/null 2>&1; then
+    pacman -Sy --noconfirm curl ca-certificates
   else
     echo "curl missing; no supported package manager found." >&2
     exit 1
@@ -71,7 +77,14 @@ install -m 0755 "$AGENT_SOURCE" "$AGENT_DIR/beacon-agent.sh"
   printf 'AGENT_TOKEN=%q\n' "$AGENT_TOKEN"
 } > "$CONFIG_FILE"
 if ! id beacon-agent >/dev/null 2>&1; then
-  useradd --system --no-create-home --home-dir /var/lib/beacon-agent --shell "$NOLOGIN" beacon-agent
+  if command -v useradd >/dev/null 2>&1; then
+    useradd --system --no-create-home --home-dir /var/lib/beacon-agent --shell "$NOLOGIN" beacon-agent
+  elif command -v adduser >/dev/null 2>&1; then
+    adduser -S -D -H -h /var/lib/beacon-agent -s "$NOLOGIN" beacon-agent
+  else
+    echo "Neither useradd nor adduser is available." >&2
+    exit 1
+  fi
 fi
 chown root:beacon-agent "$CONFIG_FILE"
 chmod 0640 "$CONFIG_FILE"
@@ -101,7 +114,25 @@ EOF
   systemctl daemon-reload
   systemctl enable --now "$SERVICE_NAME"
   echo "Beacon Agent installed with systemd. Check: systemctl status $SERVICE_NAME"
-else
+elif command -v rc-service >/dev/null 2>&1 && command -v rc-update >/dev/null 2>&1; then
+  cat > "$INIT_SCRIPT" <<'EOF'
+#!/sbin/openrc-run
+name="Beacon Monitoring Agent"
+command="/opt/beacon-agent/beacon-agent.sh"
+command_background="yes"
+pidfile="/run/beacon-agent.pid"
+command_user="beacon-agent:beacon-agent"
+output_log="/var/log/beacon-agent.log"
+error_log="/var/log/beacon-agent.log"
+depend() {
+  need net
+}
+EOF
+  chmod 0755 "$INIT_SCRIPT"
+  rc-update add "$SERVICE_NAME" default
+  rc-service "$SERVICE_NAME" start
+  echo "Beacon Agent installed with OpenRC. Check: rc-service $SERVICE_NAME status"
+elif [[ -d /etc/init.d ]] && { command -v service >/dev/null 2>&1 || command -v chkconfig >/dev/null 2>&1; }; then
   cat > "$INIT_SCRIPT" <<'EOF'
 #!/bin/sh
 # chkconfig: 345 90 10
