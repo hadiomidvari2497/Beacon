@@ -109,7 +109,7 @@ class RemoteAgentInstaller
         if ($credentials['auth_type'] === 'password') {
             $authenticated = $connection->login($credentials['username'], $credentials['password']);
         } else {
-            $key = PublicKeyLoader::load($credentials['private_key'], $credentials['passphrase'] ?? false);
+            $key = PublicKeyLoader::load($credentials['private_key'], $credentials['passphrase'] ?? '');
             $authenticated = $connection->login($credentials['username'], $key);
         }
 
