@@ -26,7 +26,6 @@ class LogExplainerTest extends TestCase
         $this->assertSame('security', $result['category']);
         $this->assertStringContainsString('admin', $result['meaning']);
         $this->assertStringContainsString('192.0.2.10', $result['meaning']);
-        $this->assertSame($message, $message);
     }
 
     public function test_unknown_messages_get_a_cautious_severity_based_explanation(): void
