@@ -22,7 +22,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
       - name: Syntax check
-        run: for f in deploy/*.sh; do bash -n "$f"; done
+        run: for f in deploy/*.sh agent/linux/*.sh; do bash -n "$f"; done
       - name: ShellCheck
         run: shellcheck -x deploy/*.sh
       - name: Redis persistence configuration tests
