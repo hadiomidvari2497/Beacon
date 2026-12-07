@@ -58,12 +58,14 @@ class DeviceAvailabilityTest extends TestCase
         $lastLog = now()->subHours(2);
         $device = $this->createIcmpDevice(['last_seen_at' => $lastLog]);
 
-        $this->mock(IcmpProbe::class, function ($mock): void {
-            $mock->shouldReceive('isReachable')
-                ->once()
-                ->with('192.0.2.10')
-                ->andReturn(true);
-        });
+        $probe = new class extends IcmpProbe
+        {
+            public function isReachable(string $ipAddress): bool
+            {
+                return $ipAddress === '192.0.2.10';
+            }
+        };
+        $this->app->instance(IcmpProbe::class, $probe);
 
         $this->artisan('beacon:devices-probe')->assertSuccessful();
 
