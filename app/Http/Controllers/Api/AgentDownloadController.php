@@ -25,7 +25,7 @@ class AgentDownloadController
             throw new NotFoundHttpException;
         }
 
-        return response()->download($path, 'beacon-ubuntu-'.$file, [
+        return response()->download($path, 'beacon-linux-'.$file, [
             'Content-Type' => 'text/plain; charset=utf-8',
             'X-Content-Type-Options' => 'nosniff',
         ]);
