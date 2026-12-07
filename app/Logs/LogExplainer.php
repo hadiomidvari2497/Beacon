@@ -1,6 +1,6 @@
 <?php
 
-namespace App\\Logs;
+namespace App\Logs;
 
 /**
  * Produces cautious, offline explanations for common infrastructure log patterns.
@@ -16,7 +16,7 @@ final class LogExplainer
         $text = trim($message);
         $app = strtolower((string) $appName);
 
-        if (preg_match('/Failed password for (?:invalid user )?([^ ]+) from ([0-9a-f:.]+)(?: port (\\d+))?/i', $text, $m)) {
+        if (preg_match('/Failed password for (?:invalid user )?([^ ]+) from ([0-9a-f:.]+)(?: port (\d+))?/i', $text, $m)) {
             return $this->result(
                 'تلاش برای ورود به سرور ناموفق بوده است.',
                 sprintf('کاربر %s از نشانی %s تلاش کرده وارد شود، اما احراز هویت موفق نشده است.', $m[1], $m[2]),
@@ -34,8 +34,8 @@ final class LogExplainer
             );
         }
 
-        if (preg_match('/%?(?:LINK|LINEPROTO)-\\d+-UPDOWN:.*?Interface\\s+([^, ]+).*?state to\\s+(up|down)\\b/i', $text, $m)
-            || preg_match('/Interface\\s+([^, ]+)\\s+(?:link state|state)\\s+(up|down)\\b/i', $text, $m)) {
+        if (preg_match('/%?(?:LINK|LINEPROTO)-\d+-UPDOWN:.*?Interface\s+([^, ]+).*?state to\s+(up|down)\b/i', $text, $m)
+            || preg_match('/Interface\s+([^, ]+)\s+(?:link state|state)\s+(up|down)\b/i', $text, $m)) {
             $up = strtolower($m[2]) === 'up';
             return $this->result(
                 $up ? 'اتصال یک رابط شبکه دوباره برقرار شده است.' : 'اتصال یک رابط شبکه قطع شده است.',
@@ -64,7 +64,7 @@ final class LogExplainer
             );
         }
 
-        if (preg_match('/(?:I\\/O error|Buffer I\\/O error|blk_update_request:.*error)/i', $text)) {
+        if (preg_match('/(?:I\/O error|Buffer I\/O error|blk_update_request:.*error)/i', $text)) {
             return $this->result(
                 'خطای خواندن یا نوشتن روی دیسک رخ داده است.',
                 'سیستم‌عامل هنگام دسترسی به یک دستگاه ذخیره‌سازی با خطا روبه‌رو شده است؛ ممکن است دیسک، کابل یا کنترلر مشکل داشته باشد.',
@@ -73,7 +73,7 @@ final class LogExplainer
             );
         }
 
-        if (preg_match('/Out of memory: Killed process (\\d+) \\(([^)]+)\\)/i', $text, $m)
+        if (preg_match('/Out of memory: Killed process (\d+) \(([^)]+)\)/i', $text, $m)
             || preg_match('/oom-kill:.*?task=([^, ]+)/i', $text, $m)) {
             $process = $m[2] ?? $m[1];
             return $this->result(
@@ -93,7 +93,7 @@ final class LogExplainer
             );
         }
 
-        if (preg_match('/(?:Failed to start|Failed to activate) (.+?)(?:\\.|$)/i', $text, $m)) {
+        if (preg_match('/(?:Failed to start|Failed to activate) (.+?)(?:\.|$)/i', $text, $m)) {
             return $this->result(
                 'راه‌اندازی یک سرویس با خطا مواجه شده است.',
                 sprintf('سیستم نتوانسته سرویس یا واحد «%s» را راه‌اندازی کند.', trim($m[1])),
@@ -102,7 +102,7 @@ final class LogExplainer
             );
         }
 
-        if (preg_match('/Started (.+?)(?:\\.|$)/i', $text, $m) && (str_contains($app, 'systemd') || str_contains($text, 'systemd'))) {
+        if (preg_match('/Started (.+?)(?:\.|$)/i', $text, $m) && (str_contains($app, 'systemd') || str_contains($text, 'systemd'))) {
             return $this->result(
                 'یک سرویس با موفقیت راه‌اندازی شده است.',
                 sprintf('سرویس «%s» شروع به کار کرده است.', trim($m[1])),
@@ -117,9 +117,9 @@ final class LogExplainer
     /**
      * @return array{summary: string, meaning: string, action: ?string, category: string, matched: bool}
      */
-    private function result(string $summary, string $meaning, ?string $action, string $category): array
+    private function result(string $summary, string $meaning, ?string $action, string $category, bool $matched = true): array
     {
-        return compact('summary', 'meaning', 'action', 'category') + ['matched' => true];
+        return compact('summary', 'meaning', 'action', 'category', 'matched');
     }
 
     /**
@@ -132,8 +132,9 @@ final class LogExplainer
                 'تجهیز یک خطا یا رویداد بحرانی گزارش کرده است.',
                 'متن این پیام هنوز در الگوهای توضیح خودکار Beacon شناخته نشده است. متن اصلی و رویدادهای قبل و بعد را بررسی کنید.',
                 'نام برنامه، تجهیز و پیام‌های هم‌زمان را بررسی کنید؛ از روی این پیام به‌تنهایی نمی‌توان علت قطعی را مشخص کرد.',
-                'unknown'
-            ) + ['matched' => false];
+                'unknown',
+                false
+            );
         }
 
         if ($severity === 4) {
