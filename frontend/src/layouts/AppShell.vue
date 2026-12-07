@@ -25,7 +25,7 @@ const nav: NavItem[] = [
   { to: '/', label: 'nav.dashboard', icon: 'pi-chart-bar' },
   { to: '/devices', label: 'nav.devices', icon: 'pi-server' },
   { to: '/events', label: 'nav.explorer', icon: 'pi-search' },
-  { label: 'nav.agents', icon: 'pi-microchip' },
+  { to: '/agents', label: 'nav.agents', icon: 'pi-microchip' },
   { label: 'nav.settings', icon: 'pi-cog' },
 ]
 

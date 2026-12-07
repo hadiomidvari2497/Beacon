@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\AgentDownloadController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\DeviceController;
 use App\Http\Controllers\Api\EventController;
@@ -21,6 +22,9 @@ Route::middleware('auth.api')->group(function (): void {
     Route::post('/auth/logout', [AuthController::class, 'logout'])->name('api.auth.logout');
 
     Route::middleware('role:admin,operator,viewer')->group(function (): void {
+        Route::get('/agents/download/{file}', AgentDownloadController::class)
+            ->where('file', '[A-Za-z0-9._-]+')
+            ->name('api.agents.download');
         Route::get('/events', [EventController::class, 'index'])->name('api.events.index');
         Route::get('/events/{event}', [EventController::class, 'show'])
             ->whereNumber('event')
