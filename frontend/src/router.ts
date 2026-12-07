@@ -3,6 +3,7 @@ import type { MessageKey } from '@/i18n/messages'
 import { currentUser, initializeAuth } from '@/composables/useAuth'
 import DashboardView from '@/views/DashboardView.vue'
 import DevicesView from '@/views/DevicesView.vue'
+import EventsView from '@/views/EventsView.vue'
 import LoginView from '@/views/LoginView.vue'
 
 declare module 'vue-router' {
@@ -18,6 +19,7 @@ export const router = createRouter({
     { path: '/login', name: 'login', component: LoginView, meta: { requiresAuth: false } },
     { path: '/', name: 'dashboard', component: DashboardView, meta: { titleKey: 'nav.dashboard', requiresAuth: true } },
     { path: '/devices', name: 'devices', component: DevicesView, meta: { titleKey: 'nav.devices', requiresAuth: true } },
+    { path: '/events', name: 'events', component: EventsView, meta: { titleKey: 'nav.explorer', requiresAuth: true } },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 })
