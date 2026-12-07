@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import BeaconLogo from '@/components/BeaconLogo.vue'
 import { useLocale } from '@/composables/useLocale'
 import { useTheme } from '@/composables/useTheme'
+import { currentUser, logout } from '@/composables/useAuth'
 import type { MessageKey } from '@/i18n/messages'
 
 const route = useRoute()
+const router = useRouter()
 const { t, toggle: toggleLocale } = useLocale()
 const { mode, cycle } = useTheme()
 
@@ -30,14 +32,17 @@ const nav: NavItem[] = [
 const themeIcon = computed(() => ({ light: 'pi-sun', dark: 'pi-moon', system: 'pi-desktop' })[mode.value])
 const themeLabel = computed(() => t(`top.theme.${mode.value}`))
 const title = computed(() => t((route.meta.titleKey ?? 'app.name') as MessageKey))
+
+async function signOut() {
+  await logout()
+  await router.replace({ name: 'login' })
+}
 </script>
 
 <template>
   <div class="min-h-screen">
-    <!-- Mobile backdrop -->
     <div v-if="open" class="fixed inset-0 z-30 bg-black/50 backdrop-blur-[1px] lg:hidden" @click="open = false" />
 
-    <!-- Sidebar -->
     <aside
       class="fixed inset-y-0 start-0 z-40 flex w-64 flex-col border-e border-(--app-border) bg-(--app-panel) transition-transform duration-200"
       :class="open ? 'translate-x-0' : '-translate-x-full rtl:translate-x-full lg:translate-x-0 lg:rtl:translate-x-0'"
@@ -71,11 +76,8 @@ const title = computed(() => t((route.meta.titleKey ?? 'app.name') as MessageKey
       </div>
     </aside>
 
-    <!-- Main -->
     <div class="lg:ps-64">
-      <header
-        class="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-(--app-border) bg-(--app-bg)/80 px-4 backdrop-blur md:px-8"
-      >
+      <header class="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-(--app-border) bg-(--app-bg)/80 px-4 backdrop-blur md:px-8">
         <Button
           class="lg:hidden!"
           icon="pi pi-bars"
@@ -87,22 +89,12 @@ const title = computed(() => t((route.meta.titleKey ?? 'app.name') as MessageKey
         />
         <h1 class="text-lg font-semibold">{{ title }}</h1>
         <div class="flex-1" />
-        <Button
-          :label="t('top.lang')"
-          icon="pi pi-globe"
-          severity="secondary"
-          text
-          size="small"
-          @click="toggleLocale"
-        />
-        <Button
-          :icon="`pi ${themeIcon}`"
-          :label="themeLabel"
-          severity="secondary"
-          text
-          size="small"
-          @click="cycle"
-        />
+        <span v-if="currentUser" class="hidden text-sm text-(--app-muted) sm:inline">
+          {{ currentUser.name }}
+        </span>
+        <Button :label="t('top.lang')" icon="pi pi-globe" severity="secondary" text size="small" @click="toggleLocale" />
+        <Button :icon="`pi ${themeIcon}`" :label="themeLabel" severity="secondary" text size="small" @click="cycle" />
+        <Button icon="pi pi-sign-out" :label="t('top.logout')" severity="secondary" text size="small" @click="signOut" />
       </header>
 
       <main class="mx-auto w-full max-w-7xl px-4 py-6 md:px-8">
