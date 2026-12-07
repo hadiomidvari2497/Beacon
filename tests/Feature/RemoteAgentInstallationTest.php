@@ -21,7 +21,7 @@ class RemoteAgentInstallationTest extends TestCase
         $roleModel = Role::create(['name' => ucfirst($role), 'slug' => $role]);
         $user = User::create([
             'name' => 'SSH Installer',
-            'email' => $role . '@ssh-test.example',
+            'email' => $role.'@ssh-test.example',
             'password' => 'correct horse battery staple',
         ]);
         $user->roles()->attach($roleModel);
@@ -34,7 +34,7 @@ class RemoteAgentInstallationTest extends TestCase
             'abilities' => ['*'],
         ]);
 
-        return $token->id . '|' . $secret;
+        return $token->id.'|'.$secret;
     }
 
     private function device(): Device
@@ -71,7 +71,7 @@ class RemoteAgentInstallationTest extends TestCase
         $this->app->instance(RemoteAgentInstaller::class, $installer);
 
         $this->withToken($token)
-            ->postJson('/api/devices/' . $device->id . '/ssh/test', $this->credentials())
+            ->postJson('/api/devices/'.$device->id.'/ssh/test', $this->credentials())
             ->assertOk()
             ->assertJsonPath('status', 'connected')
             ->assertJsonPath('host_key_fingerprint', 'SHA256:verified-host-fingerprint');
@@ -92,7 +92,7 @@ class RemoteAgentInstallationTest extends TestCase
         $this->app->instance(RemoteAgentInstaller::class, $installer);
 
         $this->withToken($token)
-            ->postJson('/api/devices/' . $device->id . '/ssh/install', [
+            ->postJson('/api/devices/'.$device->id.'/ssh/install', [
                 ...$credentials,
                 'host_key_fingerprint' => 'SHA256:verified-host-fingerprint',
                 'agent_token' => $agentToken,
@@ -107,7 +107,7 @@ class RemoteAgentInstallationTest extends TestCase
         $device = $this->device();
 
         $this->withToken($token)
-            ->postJson('/api/devices/' . $device->id . '/ssh/test', [
+            ->postJson('/api/devices/'.$device->id.'/ssh/test', [
                 ...$this->credentials(),
                 'host' => '127.0.0.1',
             ])
@@ -121,7 +121,7 @@ class RemoteAgentInstallationTest extends TestCase
         $device = $this->device();
 
         $this->withToken($token)
-            ->postJson('/api/devices/' . $device->id . '/ssh/test', $this->credentials())
+            ->postJson('/api/devices/'.$device->id.'/ssh/test', $this->credentials())
             ->assertForbidden();
     }
 }
