@@ -20,6 +20,7 @@ interface DeviceRow {
   hostname: string | null
   ip_address: string | null
   platform: string
+  availability_method: 'agent' | 'icmp'
   status: DeviceStatus
   last_seen_at: string | null
   agent_version: string | null
@@ -41,7 +42,7 @@ const sourceDialog = ref(false)
 const agentToken = ref('')
 const copied = ref(false)
 const selectedDevice = ref<DeviceRow | null>(null)
-const deviceForm = reactive({ name: '', hostname: '', ip_address: '', platform: 'linux', createSyslog: true })
+const deviceForm = reactive({ name: '', hostname: '', ip_address: '', platform: 'linux', availability_method: 'agent' as 'agent' | 'icmp', createSyslog: true })
 const sourceForm = reactive({ name: 'Syslog', type: 'syslog' })
 const sourceTypes: SourceTypeOption[] = [
   { label: t('dev.source.syslog'), value: 'syslog' },
@@ -67,7 +68,7 @@ async function loadDevices() {
 }
 
 function openDeviceDialog() {
-  Object.assign(deviceForm, { name: '', hostname: '', ip_address: '', platform: 'linux', createSyslog: true })
+  Object.assign(deviceForm, { name: '', hostname: '', ip_address: '', platform: 'linux', availability_method: 'agent', createSyslog: true })
   pageError.value = ''
   deviceDialog.value = true
 }
@@ -84,6 +85,7 @@ async function submitDevice() {
         hostname: deviceForm.hostname || null,
         ip_address: deviceForm.ip_address || null,
         platform: deviceForm.platform,
+        availability_method: deviceForm.availability_method,
       }),
     })
     agentToken.value = result.agent_token
@@ -241,6 +243,14 @@ onMounted(loadDevices)
         <div class="space-y-1">
           <label for="device-platform" class="text-sm font-medium">{{ t('dev.form.platform') }}</label>
           <InputText id="device-platform" v-model="deviceForm.platform" class="w-full" required maxlength="50" />
+        </div>
+        <div class="space-y-1">
+          <label for="device-availability" class="text-sm font-medium">{{ t('dev.form.availability') }}</label>
+          <select id="device-availability" v-model="deviceForm.availability_method" class="w-full rounded-lg border border-(--app-border) bg-(--app-card) px-3 py-2 text-sm">
+            <option value="agent">{{ t('dev.form.agentCheck') }}</option>
+            <option value="icmp">{{ t('dev.form.icmpCheck') }}</option>
+          </select>
+          <p class="text-xs text-(--app-muted)">{{ t('dev.form.availabilityHelp') }}</p>
         </div>
         <label class="flex items-start gap-2 text-sm">
           <input v-model="deviceForm.createSyslog" type="checkbox" class="mt-1 accent-(--p-primary-color)" />
