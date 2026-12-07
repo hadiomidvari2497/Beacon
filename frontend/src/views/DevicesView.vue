@@ -237,7 +237,7 @@ onMounted(loadDevices)
         </div>
         <div class="space-y-1">
           <label for="device-ip" class="text-sm font-medium">{{ t('dev.form.ip') }}</label>
-          <InputText id="device-ip" v-model="deviceForm.ip_address" class="w-full" placeholder="192.0.2.10" :required="deviceForm.createSyslog" autocomplete="off" />
+          <InputText id="device-ip" v-model="deviceForm.ip_address" class="w-full" placeholder="192.0.2.10" :required="deviceForm.createSyslog || deviceForm.availability_method === 'icmp'" autocomplete="off" />
           <p class="text-xs text-(--app-muted)">{{ t('dev.form.ipHelp') }}</p>
         </div>
         <div class="space-y-1">
