@@ -57,7 +57,7 @@ class RemoteAgentInstallationTest extends TestCase
         ];
     }
 
-    public function test_admin_can_test_ssh_and_receive_host_fingerprint(): void
+    public function testAdminCanTestSshAndReceiveHostFingerprint(): void
     {
         $token = $this->authenticatedAs();
         $device = $this->device();
@@ -77,7 +77,7 @@ class RemoteAgentInstallationTest extends TestCase
             ->assertJsonPath('host_key_fingerprint', 'SHA256:verified-host-fingerprint');
     }
 
-    public function test_admin_can_start_install_after_confirming_host_fingerprint(): void
+    public function testAdminCanStartInstallAfterConfirmingHostFingerprint(): void
     {
         $token = $this->authenticatedAs();
         $device = $this->device();
@@ -102,7 +102,7 @@ class RemoteAgentInstallationTest extends TestCase
             ->assertJsonPath('data.status', 'installed');
     }
 
-    public function test_ssh_installation_rejects_localhost_targets(): void
+    public function testSshInstallationRejectsLocalhostTargets(): void
     {
         $token = $this->authenticatedAs();
         $device = $this->device();
@@ -116,7 +116,7 @@ class RemoteAgentInstallationTest extends TestCase
             ->assertJsonValidationErrors('host');
     }
 
-    public function test_viewer_cannot_test_ssh_installation(): void
+    public function testViewerCannotTestSshInstallation(): void
     {
         $token = $this->authenticatedAs('viewer');
         $device = $this->device();
