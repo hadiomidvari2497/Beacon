@@ -57,7 +57,7 @@ class RemoteAgentInstaller
             foreach ($files as $name => $localPath) {
                 $contents = @file_get_contents($localPath);
                 if ($contents === false || !$sftp->put($remoteDir.'/'.$name, $contents, SFTP::SOURCE_STRING)) {
-                    throw new RuntimeException('Could not transfer '.$name . ' to the remote host.');
+                    throw new RuntimeException('Could not transfer '.$name.' to the remote host.');
                 }
                 $sftp->chmod(0700, $remoteDir.'/'.$name);
             }
@@ -67,18 +67,18 @@ class RemoteAgentInstaller
             }
             $sftp->chmod(0600, $remoteDir.'/agent-token');
 
-            $command = $privilege.'bash '.escapeshellarg($remoteDir . '/install.sh')
-                . ' --url '.escapeshellarg(rtrim((string) config('app.url'), '/'))
-                . ' --device-id '.escapeshellarg((string) $deviceId)
-                . ' --token-file '.escapeshellarg($remoteDir.'/agent-token')
-                . '; rc=$?; echo "__BEACON_EXIT:$rc"';
+            $command = $privilege.'bash '.escapeshellarg($remoteDir.'/install.sh')
+               .' --url '.escapeshellarg(rtrim((string) config('app.url'), '/'))
+               .' --device-id '.escapeshellarg((string) $deviceId)
+               .' --token-file '.escapeshellarg($remoteDir.'/agent-token')
+               .'; rc=$?; echo "__BEACON_EXIT:$rc"';
 
             $output = (string) $ssh->exec($command);
             if (!preg_match('/__BEACON_EXIT:(\d+)\s*$/', trim($output), $matches)) {
-                throw new RuntimeException('The remote installer did not return a completion status. Output: ' . $this->safeOutput($output));
+                throw new RuntimeException('The remote installer did not return a completion status. Output: '.$this->safeOutput($output));
             }
             if ((int) $matches[1] !== 0) {
-                throw new RuntimeException('Remote installation failed. Output: ' . $this->safeOutput($output));
+                throw new RuntimeException('Remote installation failed. Output: '.$this->safeOutput($output));
             }
 
             return [
