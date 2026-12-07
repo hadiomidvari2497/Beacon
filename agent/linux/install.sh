@@ -81,7 +81,11 @@ install -m 0755 "$AGENT_SOURCE" "$AGENT_DIR/beacon-agent.sh"
   printf 'DEVICE_ID=%q\n' "$DEVICE_ID"
   printf 'AGENT_TOKEN=%q\n' "$AGENT_TOKEN"
 } > "$CONFIG_FILE"
-chmod 0600 "$CONFIG_FILE"
+if ! id beacon-agent >/dev/null 2>&1; then
+  useradd --system --no-create-home --home-dir /var/lib/beacon-agent --shell /usr/sbin/nologin beacon-agent
+fi
+chown root:beacon-agent "$CONFIG_FILE"
+chmod 0640 "$CONFIG_FILE"
 
 cat > "/etc/systemd/system/${SERVICE_NAME}.service" <<EOF
 [Unit]
@@ -94,7 +98,8 @@ Type=simple
 ExecStart=${AGENT_DIR}/beacon-agent.sh
 Restart=always
 RestartSec=10
-User=root
+User=beacon-agent
+Group=beacon-agent
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
