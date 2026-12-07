@@ -179,4 +179,7 @@ EOF
   fi
   "$INIT_SCRIPT" start
   echo "Beacon Agent installed with SysVinit. Check: $INIT_SCRIPT status"
+else
+  echo "Unsupported init system. Use the manual installation guide for this host." >&2
+  exit 1
 fi
