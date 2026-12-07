@@ -1,0 +1,75 @@
+<?php
+
+namespace App\Ingest\Store;
+
+use App\Models\LogEvent;
+use DateTimeInterface;
+use Illuminate\Contracts\Pagination\CursorPaginator;
+use Illuminate\Support\Facades\DB;
+
+final class DatabaseLogStore implements LogStore
+{
+    public function insert(array $rows): void
+    {
+        foreach (array_chunk($rows, 500) as $chunk) {
+            DB::table('log_events')->insert($chunk);
+        }
+    }
+
+    public function search(array $filters, int $perPage): CursorPaginator
+    {
+        $query = LogEvent::query()->with('device:id,uuid,name');
+
+        if (($filters['device_id'] ?? null) !== null) {
+            $query->where('device_id', $filters['device_id']);
+        }
+
+        if (($filters['severity_max'] ?? null) !== null) {
+            $query->where('severity', '<=', $filters['severity_max']);
+        }
+
+        if (($filters['from'] ?? null) !== null) {
+            $query->where('received_at', '>=', $filters['from']);
+        }
+
+        if (($filters['to'] ?? null) !== null) {
+            $query->where('received_at', '<=', $filters['to']);
+        }
+
+        if (($filters['hostname'] ?? null) !== null) {
+            $query->where('hostname', $filters['hostname']);
+        }
+
+        if (($filters['source_ip'] ?? null) !== null) {
+            $query->where('source_ip', $filters['source_ip']);
+        }
+
+        if (($filters['q'] ?? null) !== null && $filters['q'] !== '') {
+            // "!" is the escape character because it behaves the same on MySQL and SQLite.
+            $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $filters['q']);
+            $query->whereRaw("message like ? escape '!'", ['%'.$escaped.'%']);
+        }
+
+        return $query
+            ->orderByDesc('received_at')
+            ->orderByDesc('id')
+            ->cursorPaginate($perPage);
+    }
+
+    public function prune(DateTimeInterface $before, int $chunkSize = 10000): int
+    {
+        $deleted = 0;
+
+        do {
+            $count = DB::table('log_events')
+                ->where('received_at', '<', $before)
+                ->orderBy('id')
+                ->limit($chunkSize)
+                ->delete();
+
+            $deleted += $count;
+        } while ($count >= $chunkSize);
+
+        return $deleted;
+    }
+}

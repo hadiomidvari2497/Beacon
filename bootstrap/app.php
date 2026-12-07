@@ -1,6 +1,9 @@
 <?php
 
 use App\Console\Commands\CreateUserCommand;
+use App\Console\Commands\PruneLogEventsCommand;
+use App\Console\Commands\SyslogProcessCommand;
+use App\Console\Commands\SyslogReceiveCommand;
 use App\Http\Middleware\AuthenticateApiToken;
 use App\Http\Middleware\AuthenticateDeviceToken;
 use App\Http\Middleware\RequireRole;
@@ -14,7 +17,12 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
     )
-    ->withCommands([CreateUserCommand::class])
+    ->withCommands([
+        CreateUserCommand::class,
+        PruneLogEventsCommand::class,
+        SyslogProcessCommand::class,
+        SyslogReceiveCommand::class,
+    ])
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
             'auth.api' => AuthenticateApiToken::class,

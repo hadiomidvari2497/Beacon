@@ -176,3 +176,37 @@ build_frontend() {
         npm run build
     )
 }
+
+INGEST_UNITS=(beacon-syslog-worker beacon-syslog-receiver)
+
+# Syslog receiver + worker (systemd) and the Laravel scheduler (cron).
+install_services() {
+    local unit
+    for unit in "${INGEST_UNITS[@]}"; do
+        sed -e "s|__APP_DIR__|${APP_DIR}|g" \
+            "$APP_DIR/deploy/systemd/${unit}.service" >"/etc/systemd/system/${unit}.service"
+    done
+    printf '* * * * * www-data cd %s && /usr/bin/php artisan schedule:run >/dev/null 2>&1\n' "$APP_DIR" \
+        >/etc/cron.d/beacon-schedule
+    chmod 644 /etc/cron.d/beacon-schedule
+    systemctl daemon-reload
+    systemctl enable "${INGEST_UNITS[@]}"
+    systemctl restart "${INGEST_UNITS[@]}"
+}
+
+restart_services() {
+    if [ -f "/etc/systemd/system/${INGEST_UNITS[0]}.service" ]; then
+        systemctl restart "${INGEST_UNITS[@]}"
+    else
+        warn "Ingest services are not installed yet; run deploy/install.sh."
+    fi
+}
+
+check_services() {
+    local unit
+    sleep 2
+    for unit in "${INGEST_UNITS[@]}"; do
+        systemctl is-active --quiet "$unit" \
+            || warn "$unit is not running. See: journalctl -u $unit -n 30 --no-pager"
+    done
+}

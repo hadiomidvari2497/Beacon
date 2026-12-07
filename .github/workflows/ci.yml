@@ -152,6 +152,36 @@ jobs:
         run: composer install --no-dev --no-interaction --prefer-dist --no-progress
       - name: Migrate and seed
         run: php artisan migrate --seed --force
+      - name: Syslog ingestion end-to-end
+        shell: bash
+        env:
+          BEACON_INGEST_ACCEPT_UNKNOWN: "true"
+        run: |
+          set -euo pipefail
+          php artisan beacon:syslog-receive --host=127.0.0.1 --udp-port=5514 --tcp-port=5515 > /tmp/receiver.log 2>&1 &
+          receiver=$!
+          sleep 3
+          printf '<189>124: *Dec  7 10:00:00.123: %%LINK-3-UPDOWN: Interface Gi0/1, changed state to down' > /dev/udp/127.0.0.1/5514
+          exec 3<>/dev/tcp/127.0.0.1/5515
+          printf '<38>Dec  7 10:00:01 web-01 sshd[812]: Failed password for root\n' >&3
+          exec 3>&-
+          sleep 2
+          kill -TERM "$receiver"
+          wait "$receiver" || true
+          cat /tmp/receiver.log
+          php artisan beacon:syslog-process --once
+          php <<'PHP'
+          <?php
+          $pdo = new PDO('mysql:host=127.0.0.1;dbname=beacon', 'beacon', 'ci-mysql-password');
+          $rows = $pdo->query('SELECT protocol, severity, hostname, message FROM log_events ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+          print_r($rows);
+          $byProtocol = array_column($rows, null, 'protocol');
+          $ok = count($rows) === 2
+              && str_contains($byProtocol['udp']['message'] ?? '', '%LINK-3-UPDOWN')
+              && ($byProtocol['tcp']['hostname'] ?? null) === 'web-01'
+              && (int) ($byProtocol['tcp']['severity'] ?? -1) === 6;
+          exit($ok ? 0 : 1);
+          PHP
       - name: Start PHP server
         run: |
           php -S 127.0.0.1:8080 -t public > /tmp/php-server.log 2>&1 &

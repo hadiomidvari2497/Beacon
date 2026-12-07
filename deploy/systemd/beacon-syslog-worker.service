@@ -1,0 +1,19 @@
+[Unit]
+Description=Beacon Syslog Worker (parse and store)
+After=network-online.target mysql.service redis-server.service
+Wants=mysql.service redis-server.service
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=__APP_DIR__
+ExecStart=/usr/bin/php artisan beacon:syslog-process
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target
