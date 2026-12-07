@@ -1,12 +1,12 @@
 <?php
 
-namespace App\\Http\\Controllers\\Api;
+namespace App\Http\Controllers\Api;
 
-use App\\Models\\Device;
-use App\\Services\\RemoteAgentInstaller;
-use Illuminate\\Http\\JsonResponse;
-use Illuminate\\Http\\Request;
-use Illuminate\\Validation\\ValidationException;
+use App\Models\Device;
+use App\Services\RemoteAgentInstaller;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 class RemoteAgentInstallationController
@@ -54,7 +54,7 @@ class RemoteAgentInstallationController
     private function validatedCredentials(Request $request): array
     {
         $data = $request->validate([
-            'host' => ['required', 'string', 'max:253', 'regex:/^[A-Za-z0-9:.\\-]+$/'],
+            'host' => ['required', 'string', 'max:253', 'regex:/^[A-Za-z0-9:.\-]+$/'],
             'port' => ['required', 'integer', 'between:1,65535'],
             'username' => ['required', 'string', 'max:128'],
             'auth_type' => ['required', 'in:password,private_key'],
