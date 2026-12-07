@@ -41,6 +41,15 @@ const tokenDialog = ref(false)
 const sourceDialog = ref(false)
 const agentToken = ref('')
 const copied = ref(false)
+const createdDeviceId = ref<number | null>(null)
+const createdDeviceHost = ref('')
+const sshInstallDialog = ref(false)
+const testingSsh = ref(false)
+const installingSsh = ref(false)
+const sshFingerprint = ref('')
+const sshError = ref('')
+const trustHostKey = ref(false)
+const sshForm = reactive({ host: '', port: 22, username: 'root', auth_type: 'password' as 'password' | 'private_key', password: '', private_key: '', passphrase: '' })
 const selectedDevice = ref<DeviceRow | null>(null)
 const deviceForm = reactive({ name: '', hostname: '', ip_address: '', platform: 'linux', availability_method: 'agent' as 'agent' | 'icmp', createSyslog: true })
 const sourceForm = reactive({ name: 'Syslog', type: 'syslog' })
@@ -89,6 +98,8 @@ async function submitDevice() {
       }),
     })
     agentToken.value = result.agent_token
+    createdDeviceId.value = result.data.id
+    createdDeviceHost.value = deviceForm.ip_address || deviceForm.hostname || ''
     if (deviceForm.createSyslog) {
       try {
         await apiRequest('/api/devices/' + result.data.id + '/sources', {
@@ -280,6 +291,61 @@ onMounted(loadDevices)
         <div class="flex justify-end gap-2 pt-2">
           <Button type="button" :label="t('dev.form.cancel')" severity="secondary" text @click="sourceDialog = false" />
           <Button type="submit" :label="savingSource ? t('dev.form.saving') : t('dev.source.submit')" icon="pi pi-check" :loading="savingSource" :disabled="savingSource" />
+        </div>
+      </form>
+    </Dialog>
+
+    <Dialog v-model:visible="sshInstallDialog" modal :header="t('dev.ssh.title')" :style="{ width: 'min(94vw, 42rem)' }">
+      <form class="space-y-4" @submit.prevent="testSshConnection">
+        <p class="text-sm text-(--app-muted)">{{ t('dev.ssh.help') }}</p>
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div class="space-y-1">
+            <label for="ssh-host" class="text-sm font-medium">{{ t('dev.ssh.host') }}</label>
+            <InputText id="ssh-host" v-model="sshForm.host" class="w-full" required autocomplete="off" />
+          </div>
+          <div class="space-y-1">
+            <label for="ssh-port" class="text-sm font-medium">{{ t('dev.ssh.port') }}</label>
+            <InputText id="ssh-port" v-model.number="sshForm.port" type="number" min="1" max="65535" class="w-full" required />
+          </div>
+          <div class="space-y-1">
+            <label for="ssh-username" class="text-sm font-medium">{{ t('dev.ssh.username') }}</label>
+            <InputText id="ssh-username" v-model="sshForm.username" class="w-full" required autocomplete="off" />
+          </div>
+          <div class="space-y-1">
+            <label for="ssh-auth" class="text-sm font-medium">{{ t('dev.ssh.authType') }}</label>
+            <select id="ssh-auth" v-model="sshForm.auth_type" class="w-full rounded-lg border border-(--app-border) bg-(--app-card) px-3 py-2 text-sm">
+              <option value="password">{{ t('dev.ssh.password') }}</option>
+              <option value="private_key">{{ t('dev.ssh.privateKey') }}</option>
+            </select>
+          </div>
+        </div>
+        <div v-if="sshForm.auth_type === 'password'" class="space-y-1">
+          <label for="ssh-password" class="text-sm font-medium">{{ t('dev.ssh.password') }}</label>
+          <InputText id="ssh-password" v-model="sshForm.password" type="password" class="w-full" required autocomplete="new-password" />
+        </div>
+        <template v-else>
+          <div class="space-y-1">
+            <label for="ssh-private-key" class="text-sm font-medium">{{ t('dev.ssh.privateKey') }}</label>
+            <textarea id="ssh-private-key" v-model="sshForm.private_key" rows="6" class="w-full rounded-lg border border-(--app-border) bg-(--app-card) px-3 py-2 font-mono text-xs" required autocomplete="off" />
+          </div>
+          <div class="space-y-1">
+            <label for="ssh-passphrase" class="text-sm font-medium">{{ t('dev.ssh.passphrase') }}</label>
+            <InputText id="ssh-passphrase" v-model="sshForm.passphrase" type="password" class="w-full" autocomplete="new-password" />
+          </div>
+        </template>
+        <div v-if="sshFingerprint" class="rounded-lg border border-(--app-border) p-3 space-y-2">
+          <p class="text-sm font-medium">{{ t('dev.ssh.verifyHost') }}</p>
+          <code class="block break-all text-xs">{{ sshFingerprint }}</code>
+          <label class="flex items-start gap-2 text-sm">
+            <input v-model="trustHostKey" type="checkbox" class="mt-1 accent-(--p-primary-color)" />
+            <span>{{ t('dev.ssh.trustHost') }}</span>
+          </label>
+        </div>
+        <p v-if="sshError" class="text-sm text-red-600 dark:text-red-300" role="alert">{{ sshError }}</p>
+        <div class="flex flex-wrap justify-end gap-2 pt-2">
+          <Button type="button" :label="t('dev.form.cancel')" severity="secondary" text @click="sshInstallDialog = false" />
+          <Button v-if="!sshFingerprint" type="submit" :label="testingSsh ? t('dev.ssh.testing') : t('dev.ssh.test')" :loading="testingSsh" :disabled="testingSsh" />
+          <Button v-else type="button" :label="installingSsh ? t('dev.ssh.installing') : t('dev.ssh.install')" icon="pi pi-download" :loading="installingSsh" :disabled="installingSsh || !trustHostKey" @click="installAgentOverSsh" />
         </div>
       </form>
     </Dialog>
