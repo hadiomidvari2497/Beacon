@@ -1,8 +1,8 @@
 <?php
 
 use App\Console\Commands\CreateUserCommand;
-use App\Console\Commands\PruneLogEventsCommand;
 use App\Console\Commands\ProbeDevicesCommand;
+use App\Console\Commands\PruneLogEventsCommand;
 use App\Console\Commands\SyslogProcessCommand;
 use App\Console\Commands\SyslogReceiveCommand;
 use App\Http\Middleware\AuthenticateApiToken;
