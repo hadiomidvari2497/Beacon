@@ -49,6 +49,8 @@ async function api<T>(path: string, init: RequestInit = {}, token = readToken())
   return payload as T
 }
 
+export { api as apiRequest }
+
 export async function login(email: string, password: string): Promise<void> {
   const result = await api<{ access_token: string; user: AuthUser }>(
     '/api/auth/login',

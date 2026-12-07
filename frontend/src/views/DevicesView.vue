@@ -1,18 +1,144 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import { FilterMatchMode } from '@primevue/core/api'
 import Button from 'primevue/button'
 import Column from 'primevue/column'
 import DataTable from 'primevue/datatable'
+import Dialog from 'primevue/dialog'
+import InputText from 'primevue/inputtext'
+import Select from 'primevue/select'
 import IconField from 'primevue/iconfield'
 import InputIcon from 'primevue/inputicon'
-import InputText from 'primevue/inputtext'
 import StatusTag from '@/components/StatusTag.vue'
+import { apiRequest } from '@/composables/useAuth'
 import { useLocale } from '@/composables/useLocale'
-import { devices } from '@/mock/data'
+
+type DeviceStatus = 'online' | 'offline' | 'pending' | 'disabled'
+interface DeviceRow {
+  id: number
+  name: string
+  hostname: string | null
+  ip_address: string | null
+  platform: string
+  status: DeviceStatus
+  last_seen_at: string | null
+  agent_version: string | null
+  sources_count: number
+}
+interface SourceTypeOption { label: string; value: string }
 
 const { t, n, ago } = useLocale()
+const rows = ref<DeviceRow[]>([])
+const loading = ref(false)
+const pageError = ref('')
+const notice = ref('')
 const filters = ref({ global: { value: null as string | null, matchMode: FilterMatchMode.CONTAINS } })
+const deviceDialog = ref(false)
+const tokenDialog = ref(false)
+const sourceDialog = ref(false)
+const agentToken = ref('')
+const copied = ref(false)
+const selectedDevice = ref<DeviceRow | null>(null)
+const deviceForm = reactive({ name: '', hostname: '', ip_address: '', platform: 'linux', createSyslog: true })
+const sourceForm = reactive({ name: 'Syslog', type: 'syslog' })
+const sourceTypes: SourceTypeOption[] = [
+  { label: t('dev.source.syslog'), value: 'syslog' },
+  { label: t('dev.source.windows'), value: 'windows_event' },
+  { label: t('dev.source.journald'), value: 'linux_journald' },
+  { label: t('dev.source.file'), value: 'file' },
+  { label: t('dev.source.api'), value: 'api' },
+  { label: t('dev.source.webhook'), value: 'webhook' },
+]
+
+async function loadDevices() {
+  loading.value = true
+  pageError.value = ''
+  try {
+    const response = await apiRequest<{ data: { data: DeviceRow[] } }>('/api/devices')
+    rows.value = response.data.data
+  } catch (error) {
+    const message = error instanceof Error ? error.message : ''
+    pageError.value = message.includes('(403)') ? t('dev.error.permission') : (message || t('dev.loadError'))
+  } finally {
+    loading.value = false
+  }
+}
+
+function openDeviceDialog() {
+  Object.assign(deviceForm, { name: '', hostname: '', ip_address: '', platform: 'linux', createSyslog: true })
+  pageError.value = ''
+  deviceDialog.value = true
+}
+
+async function submitDevice() {
+  pageError.value = ''
+  try {
+    const result = await apiRequest<{ data: DeviceRow; agent_token: string }>('/api/devices', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: deviceForm.name,
+        hostname: deviceForm.hostname || null,
+        ip_address: deviceForm.ip_address || null,
+        platform: deviceForm.platform,
+      }),
+    })
+    agentToken.value = result.agent_token
+    if (deviceForm.createSyslog) {
+      try {
+        await apiRequest('/api/devices/' + result.data.id + '/sources', {
+          method: 'POST',
+          body: JSON.stringify({ name: 'Syslog', type: 'syslog', status: 'active' }),
+        })
+      } catch {
+        notice.value = t('dev.form.sourceWarning')
+      }
+    }
+    deviceDialog.value = false
+    tokenDialog.value = true
+    await loadDevices()
+  } catch (error) {
+    pageError.value = error instanceof Error ? error.message : t('dev.loadError')
+  }
+}
+
+function openSourceDialog(device: DeviceRow) {
+  selectedDevice.value = device
+  Object.assign(sourceForm, { name: 'Syslog', type: 'syslog' })
+  notice.value = ''
+  sourceDialog.value = true
+}
+
+async function submitSource() {
+  if (!selectedDevice.value) return
+  pageError.value = ''
+  try {
+    await apiRequest('/api/devices/' + selectedDevice.value.id + '/sources', {
+      method: 'POST',
+      body: JSON.stringify({ name: sourceForm.name, type: sourceForm.type, status: 'active' }),
+    })
+    sourceDialog.value = false
+    notice.value = t('dev.source.created')
+    await loadDevices()
+  } catch (error) {
+    pageError.value = error instanceof Error ? error.message : t('dev.source.error')
+  }
+}
+
+async function copyToken() {
+  try {
+    await navigator.clipboard.writeText(agentToken.value)
+    copied.value = true
+  } catch {
+    pageError.value = 'Clipboard access is unavailable. Select and copy the token manually.'
+  }
+}
+function closeTokenDialog() {
+  tokenDialog.value = false
+  agentToken.value = ''
+  copied.value = false
+}
+
+onMounted(loadDevices)
 </script>
 
 <template>
@@ -22,15 +148,18 @@ const filters = ref({ global: { value: null as string | null, matchMode: FilterM
         <h2 class="text-2xl font-bold">{{ t('dev.title') }}</h2>
         <p class="mt-1 text-(--app-muted)">{{ t('dev.subtitle') }}</p>
       </div>
-      <Button :label="t('dev.add')" icon="pi pi-plus" />
+      <Button :label="t('dev.add')" icon="pi pi-plus" @click="openDeviceDialog" />
     </div>
 
-    <div
-      class="flex items-start gap-2 rounded-lg border border-[color-mix(in_srgb,var(--beacon-amber)_40%,transparent)] bg-[color-mix(in_srgb,var(--beacon-amber)_10%,transparent)] px-4 py-2.5 text-sm"
-      role="note"
-    >
-      <i class="pi pi-info-circle mt-0.5 text-(--beacon-amber)" />
-      <span>{{ t('sample.notice') }}</span>
+    <div v-if="notice" class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm" role="status">
+      {{ notice }}
+      <button class="ms-3 underline" type="button" @click="notice = ''">{{ t('dev.form.close') }}</button>
+    </div>
+    <div v-if="pageError" class="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-600 dark:text-red-300" role="alert">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <span>{{ pageError }}</span>
+        <Button :label="t('dev.retry')" icon="pi pi-refresh" severity="secondary" text size="small" @click="loadDevices" />
+      </div>
     </div>
 
     <section class="panel overflow-hidden">
@@ -42,24 +171,25 @@ const filters = ref({ global: { value: null as string | null, matchMode: FilterM
       </div>
       <DataTable
         v-model:filters="filters"
-        :value="devices"
-        :global-filter-fields="['name', 'hostname', 'ip', 'platform']"
+        :value="rows"
+        :loading="loading"
+        :global-filter-fields="['name', 'hostname', 'ip_address', 'platform']"
         data-key="id"
         paginator
-        :rows="8"
+        :rows="10"
         sort-field="name"
         :sort-order="1"
         row-hover
         scrollable
-        table-style="min-width: 52rem"
+        table-style="min-width: 58rem"
       >
-        <template #empty>{{ t('dev.empty') }}</template>
+        <template #empty>{{ loading ? t('dev.loading') : t('dev.empty') }}</template>
         <Column field="name" :header="t('dev.col.name')" sortable />
         <Column field="hostname" :header="t('dev.col.host')" sortable>
           <template #body="{ data }">
             <div class="ltr-text">
-              <div class="mono">{{ data.hostname }}</div>
-              <div class="mono text-xs text-(--app-muted)">{{ data.ip }}</div>
+              <div class="mono">{{ data.hostname || '—' }}</div>
+              <div class="mono text-xs text-(--app-muted)">{{ data.ip_address || '—' }}</div>
             </div>
           </template>
         </Column>
@@ -67,18 +197,78 @@ const filters = ref({ global: { value: null as string | null, matchMode: FilterM
         <Column field="status" :header="t('dev.col.status')" sortable>
           <template #body="{ data }"><StatusTag :status="data.status" /></template>
         </Column>
-        <Column field="lastSeen" :header="t('dev.col.seen')" sortable>
-          <template #body="{ data }"><span class="text-(--app-muted)">{{ ago(data.lastSeen) }}</span></template>
+        <Column field="last_seen_at" :header="t('dev.col.seen')" sortable>
+          <template #body="{ data }"><span class="text-(--app-muted)">{{ ago(data.last_seen_at) }}</span></template>
         </Column>
-        <Column field="agentVersion" :header="t('dev.col.agent')">
+        <Column field="agent_version" :header="t('dev.col.agent')">
+          <template #body="{ data }"><span class="mono ltr-text">{{ data.agent_version || '—' }}</span></template>
+        </Column>
+        <Column field="sources_count" :header="t('dev.col.sources')" sortable>
+          <template #body="{ data }"><span class="tabular-nums">{{ n(data.sources_count) }}</span></template>
+        </Column>
+        <Column :header="t('dev.addSource')" :exportable="false">
           <template #body="{ data }">
-            <span class="mono ltr-text">{{ data.agentVersion ?? '—' }}</span>
+            <Button icon="pi pi-plus" :label="t('dev.addSource')" severity="secondary" text size="small" @click="openSourceDialog(data)" />
           </template>
-        </Column>
-        <Column field="sources" :header="t('dev.col.sources')" sortable>
-          <template #body="{ data }"><span class="tabular-nums">{{ n(data.sources) }}</span></template>
         </Column>
       </DataTable>
     </section>
+
+    <Dialog v-model:visible="deviceDialog" modal :header="t('dev.form.title')" :style="{ width: 'min(94vw, 34rem)' }">
+      <form class="space-y-4" @submit.prevent="submitDevice">
+        <div class="space-y-1">
+          <label for="device-name" class="text-sm font-medium">{{ t('dev.form.name') }}</label>
+          <InputText id="device-name" v-model="deviceForm.name" class="w-full" required maxlength="150" />
+        </div>
+        <div class="space-y-1">
+          <label for="device-hostname" class="text-sm font-medium">{{ t('dev.form.hostname') }}</label>
+          <InputText id="device-hostname" v-model="deviceForm.hostname" class="w-full" maxlength="255" />
+        </div>
+        <div class="space-y-1">
+          <label for="device-ip" class="text-sm font-medium">{{ t('dev.form.ip') }}</label>
+          <InputText id="device-ip" v-model="deviceForm.ip_address" class="w-full" placeholder="192.0.2.10" :required="deviceForm.createSyslog" />
+        </div>
+        <div class="space-y-1">
+          <label for="device-platform" class="text-sm font-medium">{{ t('dev.form.platform') }}</label>
+          <InputText id="device-platform" v-model="deviceForm.platform" class="w-full" required maxlength="50" />
+        </div>
+        <label class="flex items-start gap-2 text-sm">
+          <input v-model="deviceForm.createSyslog" type="checkbox" class="mt-1 accent-(--p-primary-color)" />
+          <span>{{ t('dev.form.syslog') }}</span>
+        </label>
+        <div class="flex justify-end gap-2 pt-2">
+          <Button type="button" :label="t('dev.form.cancel')" severity="secondary" text @click="deviceDialog = false" />
+          <Button type="submit" :label="t('dev.form.submit')" icon="pi pi-check" />
+        </div>
+      </form>
+    </Dialog>
+
+    <Dialog v-model:visible="sourceDialog" modal :header="t('dev.source.title')" :style="{ width: 'min(94vw, 32rem)' }">
+      <form class="space-y-4" @submit.prevent="submitSource">
+        <div class="space-y-1">
+          <label for="source-name" class="text-sm font-medium">{{ t('dev.source.name') }}</label>
+          <InputText id="source-name" v-model="sourceForm.name" class="w-full" required maxlength="150" />
+        </div>
+        <div class="space-y-1">
+          <label for="source-type" class="text-sm font-medium">{{ t('dev.source.type') }}</label>
+          <Select id="source-type" v-model="sourceForm.type" :options="sourceTypes" option-label="label" option-value="value" class="w-full" />
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <Button type="button" :label="t('dev.form.cancel')" severity="secondary" text @click="sourceDialog = false" />
+          <Button type="submit" :label="t('dev.source.submit')" icon="pi pi-check" />
+        </div>
+      </form>
+    </Dialog>
+
+    <Dialog v-model:visible="tokenDialog" modal :header="t('dev.form.tokenTitle')" :closable="false" :style="{ width: 'min(94vw, 38rem)' }">
+      <p class="mb-3 text-sm text-(--app-muted)">{{ t('dev.form.tokenHelp') }}</p>
+      <div class="flex flex-col gap-2 sm:flex-row">
+        <InputText :model-value="agentToken" readonly class="w-full font-mono" />
+        <Button :label="copied ? t('dev.form.copied') : t('dev.form.copy')" icon="pi pi-copy" severity="secondary" @click="copyToken" />
+      </div>
+      <div class="mt-5 flex justify-end">
+        <Button :label="t('dev.form.close')" @click="closeTokenDialog" />
+      </div>
+    </Dialog>
   </div>
 </template>
