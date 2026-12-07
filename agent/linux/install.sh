@@ -90,6 +90,60 @@ fi
 chown root:beacon-agent "$CONFIG_FILE"
 chmod 0640 "$CONFIG_FILE"
 
+BEACON_SYSLOG_HOST="$(printf "%s" "${BEACON_URL#*://}" | cut -d/ -f1 | sed -E "s/:[0-9]+$//")"
+
+# Configure forwarding of every syslog facility and severity to Beacon.
+SYSLOG_FORWARD_FILE="/etc/rsyslog.d/60-beacon.conf"
+if ! command -v rsyslogd >/dev/null 2>&1; then
+  if command -v apt-get >/dev/null 2>&1; then
+    DEBIAN_FRONTEND=noninteractive apt-get install -y rsyslog
+  elif command -v dnf >/dev/null 2>&1; then
+    dnf install -y rsyslog
+  elif command -v yum >/dev/null 2>&1; then
+    yum install -y rsyslog
+  elif command -v zypper >/dev/null 2>&1; then
+    zypper --non-interactive install rsyslog
+  elif command -v apk >/dev/null 2>&1; then
+    apk add --no-cache rsyslog
+  elif command -v pacman >/dev/null 2>&1; then
+    pacman -Sy --noconfirm rsyslog
+  else
+    echo "rsyslog is missing and no supported package manager is available." >&2
+    exit 1
+  fi
+fi
+command -v rsyslogd >/dev/null 2>&1 || { echo "rsyslog installation failed." >&2; exit 1; }
+install -d -m 0755 /etc/rsyslog.d
+cat > "$SYSLOG_FORWARD_FILE" <<EOF
+# Forward all syslog facilities and priorities to Beacon; keep local logging enabled.
+*.* action(
+    type="omfwd"
+    target="${BEACON_SYSLOG_HOST}"
+    port="514"
+    protocol="udp"
+)
+EOF
+if ! rsyslogd -N1; then
+  echo "rsyslog configuration validation failed; refusing to restart rsyslog." >&2
+  exit 1
+fi
+if command -v systemctl >/dev/null 2>&1 && [[ -d /run/systemd/system ]]; then
+  systemctl enable --now rsyslog
+  systemctl restart rsyslog
+elif command -v rc-service >/dev/null 2>&1 && command -v rc-update >/dev/null 2>&1; then
+  rc-update add rsyslog default
+  rc-service rsyslog restart || rc-service rsyslog start
+elif [[ -x /etc/init.d/rsyslog ]]; then
+  if command -v chkconfig >/dev/null 2>&1; then
+    chkconfig rsyslog on
+  fi
+  service rsyslog restart
+else
+  echo "Could not enable or restart rsyslog on this init system." >&2
+  exit 1
+fi
+echo "All syslog facilities and priorities are configured to forward to Beacon over UDP/514."
+
 if command -v systemctl >/dev/null 2>&1 && [[ -d /run/systemd/system ]]; then
   cat > "/etc/systemd/system/${SERVICE_NAME}.service" <<EOF
 [Unit]
