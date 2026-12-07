@@ -104,7 +104,7 @@ class RemoteAgentInstaller
         return $ssh;
     }
 
-    private function login(SSH2|SFTP $connection, array $credentials): void
+    private function login(SSH2 $connection, array $credentials): void
     {
         if ($credentials['auth_type'] === 'password') {
             $authenticated = $connection->login($credentials['username'], $credentials['password']);
@@ -118,7 +118,7 @@ class RemoteAgentInstaller
         }
     }
 
-    private function fingerprint(SSH2|SFTP $connection): string
+    private function fingerprint(SSH2 $connection): string
     {
         $key = $connection->getServerPublicHostKey();
         if (! is_string($key) || $key === '') {
@@ -128,7 +128,7 @@ class RemoteAgentInstaller
         return 'SHA256:' . rtrim(base64_encode(hash('sha256', $key, true)), '=');
     }
 
-    private function assertFingerprint(SSH2|SFTP $connection, string $expected): void
+    private function assertFingerprint(SSH2 $connection, string $expected): void
     {
         if (! hash_equals($expected, $this->fingerprint($connection))) {
             throw new RuntimeException('SSH host key changed. Verify the server identity before retrying.');
