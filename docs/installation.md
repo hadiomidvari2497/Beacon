@@ -22,7 +22,7 @@ sudo BEACON_MIRRORS=ir ./deploy/install.sh
 
 1. بسته‌های Ubuntu را نصب می‌کند: `nginx`، `mysql-server`، `redis-server`، `composer`، `php8.3-fpm` و افزونه‌های لازم PHP.
 2. فایل `.env` را از `.env.example` می‌سازد و `APP_KEY`، رمز MySQL و رمز Redis را تصادفی تولید می‌کند. اگر `.env` از قبل وجود داشته باشد، رمزهای واقعی آن حفظ می‌شوند. مقادیر `APP_ENV=production` و `APP_DEBUG=false` تنظیم می‌شوند.
-3. دیتابیس و کاربر MySQL را می‌سازد (فقط روی `127.0.0.1`) و برای Redis رمز عبور تنظیم می‌کند.
+3. دیتابیس و کاربر MySQL را می‌سازد (فقط روی `127.0.0.1`) و برای Redis رمز عبور تنظیم می‌کند. همچنین AOF را با `appendfsync everysec` فعال می‌کند، تنظیمات اولیه Redis را یک‌بار در فایل `.beacon-backup` نگه می‌دارد و پس از راه‌اندازی، فعال‌بودن تنظیمات را از خود Redis بررسی می‌کند.
 4. وابستگی‌های PHP را با Composer نصب، دیتابیس را Migrate و Seed و Cache برنامه را می‌سازد.
 5. در صورت نبود Node.js ≥ 22.12، آن را در `/opt/node` نصب می‌کند و رابط وب را Build می‌کند (`frontend/dist`).
 6. سایت Nginx را در `/etc/nginx/sites-enabled/beacon` تنظیم می‌کند (سایت پیش‌فرض Nginx حذف می‌شود). `/` رابط وب و `/api` برنامه Laravel است.
