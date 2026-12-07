@@ -4,6 +4,7 @@ import { currentUser, initializeAuth } from '@/composables/useAuth'
 import DashboardView from '@/views/DashboardView.vue'
 import DevicesView from '@/views/DevicesView.vue'
 import EventsView from '@/views/EventsView.vue'
+import AgentDownloadsView from '@/views/AgentDownloadsView.vue'
 import LoginView from '@/views/LoginView.vue'
 
 declare module 'vue-router' {
@@ -20,6 +21,7 @@ export const router = createRouter({
     { path: '/', name: 'dashboard', component: DashboardView, meta: { titleKey: 'nav.dashboard', requiresAuth: true } },
     { path: '/devices', name: 'devices', component: DevicesView, meta: { titleKey: 'nav.devices', requiresAuth: true } },
     { path: '/events', name: 'events', component: EventsView, meta: { titleKey: 'nav.explorer', requiresAuth: true } },
+    { path: '/agents', name: 'agents', component: AgentDownloadsView, meta: { titleKey: 'agents.title', requiresAuth: true } },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 })
