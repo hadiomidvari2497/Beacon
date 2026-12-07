@@ -58,7 +58,7 @@ class RemoteAgentInstallationTest extends TestCase
     }
 
     #[Test]
-    public function localhostTargetIsRejected(): void
+    public function testLocalhostTargetIsRejected(): void
     {
         $token = $this->authenticatedAs();
         $device = $this->device();
@@ -73,7 +73,7 @@ class RemoteAgentInstallationTest extends TestCase
     }
 
     #[Test]
-    public function viewerCannotTestSshInstallation(): void
+    public function testViewerCannotTestSshInstallation(): void
     {
         $token = $this->authenticatedAs('viewer');
         $device = $this->device();
