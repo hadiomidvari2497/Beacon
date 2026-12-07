@@ -2,6 +2,7 @@
 
 use App\Console\Commands\CreateUserCommand;
 use App\Console\Commands\PruneLogEventsCommand;
+use App\Console\Commands\ProbeDevicesCommand;
 use App\Console\Commands\SyslogProcessCommand;
 use App\Console\Commands\SyslogReceiveCommand;
 use App\Http\Middleware\AuthenticateApiToken;
@@ -20,6 +21,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withCommands([
         CreateUserCommand::class,
         PruneLogEventsCommand::class,
+        ProbeDevicesCommand::class,
         SyslogProcessCommand::class,
         SyslogReceiveCommand::class,
     ])
