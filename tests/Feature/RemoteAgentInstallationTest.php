@@ -1,16 +1,16 @@
 <?php
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use App\\Models\\ApiToken;
-use App\\Models\\Device;
-use App\\Models\\Role;
-use App\\Models\\User;
-use App\\Services\\RemoteAgentInstaller;
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Illuminate\\Support\\Str;
+use App\Models\ApiToken;
+use App\Models\Device;
+use App\Models\Role;
+use App\Models\User;
+use App\Services\RemoteAgentInstaller;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Mockery;
-use Tests\\TestCase;
+use Tests\TestCase;
 
 class RemoteAgentInstallationTest extends TestCase
 {
