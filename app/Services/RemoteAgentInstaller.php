@@ -1,11 +1,11 @@
 <?php
 
-namespace App\\Services;
+namespace App\Services;
 
-use IlluminateSupportStr;
-use phpseclib3\\Crypt\\PublicKeyLoader;
-use phpseclib3\\Net\\SFTP;
-use phpseclib3\\Net\\SSH2;
+use Illuminate\Support\Str;
+use phpseclib3\Crypt\PublicKeyLoader;
+use phpseclib3\Net\SFTP;
+use phpseclib3\Net\SSH2;
 use RuntimeException;
 
 class RemoteAgentInstaller
@@ -74,7 +74,7 @@ class RemoteAgentInstaller
                 . '; rc=$?; echo "__BEACON_EXIT:$rc"';
 
             $output = (string) $ssh->exec($command);
-            if (! preg_match('/__BEACON_EXIT:(\\d+)\\s*$/', trim($output), $matches)) {
+            if (! preg_match('/__BEACON_EXIT:(\d+)\s*$/', trim($output), $matches)) {
                 throw new RuntimeException('The remote installer did not return a completion status. Output: ' . $this->safeOutput($output));
             }
             if ((int) $matches[1] !== 0) {
