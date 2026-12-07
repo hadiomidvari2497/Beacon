@@ -1,24 +1,33 @@
 <script setup lang="ts">
 import { useLocale } from '@/composables/useLocale'
-import type { Severity } from '@/mock/data'
+import type { Severity } from '@/types'
 
 defineProps<{ severity: Severity }>()
 const { t } = useLocale()
 </script>
 
 <template>
-  <span class="badge" :style="{ '--c': `var(--sev-${severity})` }">{{ t(`sev.${severity}`) }}</span>
+  <span class="badge" :class="{ 'badge--strong': severity === 'critical' }" :style="{ '--c': `var(--sev-${severity})` }">
+    {{ t(`sev.${severity}`) }}
+  </span>
 </template>
 
 <style scoped>
 .badge {
-  display: inline-block;
-  padding: 0.1rem 0.55rem;
-  border-radius: 0.375rem;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 0.5rem;
+  min-height: 1.35rem;
+  border-radius: 0.3rem;
   font-size: 0.75rem;
-  font-weight: 600;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
   color: var(--c);
-  background: color-mix(in srgb, var(--c) 14%, transparent);
-  border: 1px solid color-mix(in srgb, var(--c) 30%, transparent);
+  background: color-mix(in srgb, var(--c) 13%, transparent);
+}
+.badge--strong {
+  color: #fff;
+  background: var(--c);
 }
 </style>

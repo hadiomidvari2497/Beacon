@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useLocale } from '@/composables/useLocale'
-import type { DeviceStatus } from '@/mock/data'
+import type { DeviceStatus } from '@/types'
 
 const props = defineProps<{ status: DeviceStatus }>()
 const { t } = useLocale()
@@ -9,38 +9,17 @@ const { t } = useLocale()
 const color = computed(
   () =>
     ({
-      online: 'light-dark(#16a34a, #4ade80)',
-      offline: 'light-dark(#dc2626, #f87171)',
-      pending: 'light-dark(#d97706, #fbbf24)',
-      disabled: 'light-dark(#64748b, #94a3b8)',
+      online: 'var(--ok)',
+      offline: 'var(--bad)',
+      pending: 'var(--sev-warning)',
+      disabled: 'var(--sev-debug)',
     })[props.status],
 )
 </script>
 
 <template>
-  <span class="pill" :style="{ '--c': color }">
-    <span class="dot" :class="{ 'pulse-dot': status === 'online' }" />
+  <span class="inline-flex items-center gap-2 text-sm font-medium" :style="{ '--c': color }">
+    <span class="size-2 rounded-full" :class="{ 'pulse-dot': status === 'online' }" :style="{ background: color }" />
     {{ t(`status.${status}`) }}
   </span>
 </template>
-
-<style scoped>
-.pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.15rem 0.6rem;
-  border-radius: 999px;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  color: var(--c);
-  background: color-mix(in srgb, var(--c) 13%, transparent);
-  border: 1px solid color-mix(in srgb, var(--c) 28%, transparent);
-}
-.dot {
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: 999px;
-  background: var(--c);
-}
-</style>

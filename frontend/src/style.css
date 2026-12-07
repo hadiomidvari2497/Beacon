@@ -9,40 +9,53 @@
 :root {
   --font-fa: 'Vazirmatn Variable', 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
   --font-en: 'Inter Variable', 'Vazirmatn Variable', ui-sans-serif, system-ui, sans-serif;
-  --font-mono: ui-monospace, 'SFMono-Regular', 'JetBrains Mono', Menlo, Consolas, monospace;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
 
-  /* "Beacon light" accent */
-  --beacon-amber: #f59e0b;
-  --beacon-glow: color-mix(in srgb, var(--beacon-amber) 35%, transparent);
+  /* The live signal: used only for "something is alive" cues. */
+  --beacon-amber: #f0a500;
+  --beacon-glow: color-mix(in srgb, var(--beacon-amber) 40%, transparent);
 
   /* Log severity palette (syslog levels, normalized) */
-  --sev-critical: #dc2626;
-  --sev-error: #ef4444;
-  --sev-warning: #f59e0b;
-  --sev-notice: #0ea5e9;
-  --sev-info: #2574eb;
-  --sev-debug: #7c8aa3;
+  --sev-critical: #d6245b;
+  --sev-error: #e5533d;
+  --sev-warning: #c98a00;
+  --sev-notice: #1f8fb0;
+  --sev-info: #4a73d6;
+  --sev-debug: #7a8f92;
+
+  --ok: #15803d;
+  --bad: #dc2626;
 
   --app-bg: var(--p-surface-50);
   --app-panel: var(--p-surface-0);
+  --app-raised: var(--p-surface-100);
   --app-border: var(--p-surface-200);
+  --app-border-soft: color-mix(in srgb, var(--p-surface-200) 55%, transparent);
   --app-muted: var(--p-surface-500);
-  --app-grid-line: color-mix(in srgb, var(--p-surface-400) 22%, transparent);
+  --app-grid-line: color-mix(in srgb, var(--p-surface-400) 18%, transparent);
+  --app-shadow: 0 1px 2px rgb(11 21 22 / 0.05), 0 8px 24px -12px rgb(11 21 22 / 0.12);
 }
 
 .app-dark {
-  --sev-critical: #f87171;
-  --sev-error: #fb7185;
-  --sev-warning: #fbbf24;
-  --sev-notice: #38bdf8;
-  --sev-info: #60b3fa;
-  --sev-debug: #8f9bb0;
+  --sev-critical: #ff5c8a;
+  --sev-error: #ff7a63;
+  --sev-warning: #f5b83d;
+  --sev-notice: #4fc3e3;
+  --sev-info: #7d9cf5;
+  --sev-debug: #8aa0a3;
 
-  --beacon-amber: #fbbf24;
+  --ok: #4ade80;
+  --bad: #f87171;
+
+  --beacon-amber: #ffb627;
   --app-bg: var(--p-surface-950);
   --app-panel: var(--p-surface-900);
+  --app-raised: var(--p-surface-800);
   --app-border: var(--p-surface-700);
+  --app-border-soft: color-mix(in srgb, var(--p-surface-700) 60%, transparent);
   --app-muted: var(--p-surface-300);
+  --app-grid-line: color-mix(in srgb, var(--p-surface-400) 14%, transparent);
+  --app-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 12px 32px -16px rgb(0 0 0 / 0.6);
 }
 
 html[lang='fa'] { --app-font: var(--font-fa); }
@@ -51,6 +64,7 @@ html[lang='en'] { --app-font: var(--font-en); }
 html {
   color-scheme: light;
   font-family: var(--app-font, var(--font-fa));
+  font-size: 15.5px;
 }
 html.app-dark { color-scheme: dark; }
 
@@ -59,31 +73,48 @@ body {
   background: var(--app-bg);
   color: var(--p-text-color);
   font-family: inherit;
+  line-height: 1.7;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
 
+html[lang='en'] body { line-height: 1.55; }
+
+::selection { background: color-mix(in srgb, var(--p-primary-color) 28%, transparent); }
+
 /* Latin/technical strings (IPs, hostnames, raw logs) must stay LTR inside RTL pages */
 .ltr-text { direction: ltr; unicode-bidi: isolate; text-align: start; }
 html[dir='rtl'] .ltr-text { text-align: right; }
-.mono { font-family: var(--font-mono); font-variant-ligatures: none; }
+.log-text { direction: ltr; unicode-bidi: isolate; text-align: left; }
+.mono { font-family: var(--font-mono); font-variant-ligatures: none; font-feature-settings: 'zero' 1; }
+.num { font-variant-numeric: tabular-nums; }
 
-/* Panels */
+/* ---------- Surfaces ---------- */
 .panel {
   background: var(--app-panel);
   border: 1px solid var(--app-border);
-  border-radius: var(--p-border-radius-xl);
+  border-radius: var(--p-border-radius-lg);
 }
+.panel-raised { box-shadow: var(--app-shadow); }
+
+.hairlines > * + * { border-top: 1px solid var(--app-border-soft); }
+.hairlines-x > * + * { border-inline-start: 1px solid var(--app-border); }
 
 /* Subtle signal-grid backdrop for hero areas */
 .signal-grid {
   background-image:
     linear-gradient(var(--app-grid-line) 1px, transparent 1px),
     linear-gradient(90deg, var(--app-grid-line) 1px, transparent 1px);
-  background-size: 28px 28px;
+  background-size: 32px 32px;
 }
 
-/* Pulsing status dot */
+/* ---------- Keyboard focus ---------- */
+:where(a, button, [role='button'], input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--p-primary-color);
+  outline-offset: 2px;
+}
+
+/* ---------- The beacon signature ---------- */
 @keyframes beacon-pulse {
   0% { box-shadow: 0 0 0 0 var(--beacon-glow); }
   70% { box-shadow: 0 0 0 8px transparent; }
@@ -91,9 +122,18 @@ html[dir='rtl'] .ltr-text { text-align: right; }
 }
 .pulse-dot { animation: beacon-pulse 2s ease-out infinite; }
 
+@keyframes beacon-sweep {
+  to { transform: rotate(360deg); }
+}
+.beacon-sweep {
+  transform-origin: 50% 50%;
+  transform-box: fill-box;
+  animation: beacon-sweep 6s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .pulse-dot { animation: none; }
-  * { scroll-behavior: auto !important; }
+  .pulse-dot, .beacon-sweep { animation: none; }
+  * { scroll-behavior: auto !important; transition-duration: 0.01ms !important; }
 }
 
 /* Keep PrimeVue arrow/chevron icons pointing the right way in RTL */
@@ -101,3 +141,20 @@ html[dir='rtl'] .rtl-flip { transform: scaleX(-1); }
 
 /* Thin scrollbars */
 * { scrollbar-width: thin; scrollbar-color: var(--p-surface-400) transparent; }
+
+/* ---------- Log table ---------- */
+.log-row { position: relative; }
+/* Severity stripe. A table row cannot hold an absolutely positioned pseudo-element
+   (browsers turn it into an extra anonymous cell), so rows get it on their first cell instead. */
+tr.log-row > :first-child { box-shadow: inset 3px 0 0 var(--c, transparent); }
+html[dir='rtl'] tr.log-row > :first-child { box-shadow: inset -3px 0 0 var(--c, transparent); }
+.log-row:not(tr)::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 3px;
+  background: var(--c, transparent);
+  opacity: 0.9;
+}
+.log-row:hover { background: color-mix(in srgb, var(--p-primary-color) 6%, transparent); }
