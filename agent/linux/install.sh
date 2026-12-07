@@ -8,7 +8,7 @@ AGENT_SOURCE="${SCRIPT_DIR}/beacon-agent.sh"
 INIT_SCRIPT="/etc/init.d/${SERVICE_NAME}"
 
 usage() {
-  echo "Usage: sudo bash install.sh --url https://BEACON_HOST --device-id ID --token TOKEN"
+  echo "Usage: sudo bash install.sh --url https://BEACON_HOST --device-id ID --token TOKEN"\n  echo "       sudo bash install.sh --url https://BEACON_HOST --device-id ID --token-file PATH"
 }
 BEACON_URL=""; DEVICE_ID=""; AGENT_TOKEN=""; TOKEN_FILE=""
 while (($#)); do
