@@ -195,6 +195,9 @@ onMounted(loadDevices)
         table-style="min-width: 58rem"
       >
         <template #empty>{{ loading ? t('dev.loading') : t('dev.empty') }}</template>
+        <Column field="id" :header="t('dev.col.id')" sortable>
+          <template #body="{ data }"><span class="mono ltr-text tabular-nums">{{ data.id }}</span></template>
+        </Column>
         <Column field="name" :header="t('dev.col.name')" sortable />
         <Column field="hostname" :header="t('dev.col.host')" sortable>
           <template #body="{ data }">
