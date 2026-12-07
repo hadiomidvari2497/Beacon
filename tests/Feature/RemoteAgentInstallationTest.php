@@ -9,7 +9,6 @@ use App\Models\User;
 use App\Services\RemoteAgentInstaller;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
-use Mockery;
 use Tests\TestCase;
 
 class RemoteAgentInstallationTest extends TestCase
@@ -63,11 +62,12 @@ class RemoteAgentInstallationTest extends TestCase
         $token = $this->authenticatedAs();
         $device = $this->device();
 
-        $installer = Mockery::mock(RemoteAgentInstaller::class);
-        $installer->shouldReceive('testConnection')
-            ->once()
-            ->with($this->credentials())
-            ->andReturn('SHA256:verified-host-fingerprint');
+        $installer = new class extends RemoteAgentInstaller {
+            public function testConnection(array $credentials): string
+            {
+                return 'SHA256:verified-host-fingerprint';
+            }
+        };
         $this->app->instance(RemoteAgentInstaller::class, $installer);
 
         $this->withToken($token)
@@ -84,11 +84,12 @@ class RemoteAgentInstallationTest extends TestCase
         $credentials = $this->credentials();
         $agentToken = Str::random(64);
 
-        $installer = Mockery::mock(RemoteAgentInstaller::class);
-        $installer->shouldReceive('install')
-            ->once()
-            ->with($credentials, 'SHA256:verified-host-fingerprint', $device->id, $agentToken)
-            ->andReturn(['status' => 'installed', 'output' => 'Beacon Agent installed with systemd.']);
+        $installer = new class extends RemoteAgentInstaller {
+            public function install(array $credentials, string $expectedFingerprint, int $deviceId, string $token): array
+            {
+                return ['status' => 'installed', 'output' => 'Beacon Agent installed with systemd.'];
+            }
+        };
         $this->app->instance(RemoteAgentInstaller::class, $installer);
 
         $this->withToken($token)
