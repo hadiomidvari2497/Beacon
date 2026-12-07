@@ -39,7 +39,7 @@ apt-get install -y \
     "php${PHP_VERSION}-mbstring" "php${PHP_VERSION}-xml" "php${PHP_VERSION}-curl" \
     "php${PHP_VERSION}-intl" "php${PHP_VERSION}-zip" "php${PHP_VERSION}-bcmath" \
     "php${PHP_VERSION}-opcache" \
-    git unzip curl openssl ca-certificates xz-utils
+    git unzip curl openssl ca-certificates xz-utils iputils-ping
 
 log "Preparing .env"
 [ -f "$ENV_FILE" ] || cp "$APP_DIR/.env.example" "$ENV_FILE"
@@ -80,9 +80,23 @@ if grep -q '^requirepass ' "$REDIS_CONF"; then
 else
     printf '\nrequirepass %s\n' "$REDIS_PASS" >>"$REDIS_CONF"
 fi
-sed -i 's/^appendonly .*/appendonly yes/' "$REDIS_CONF"
+configure_redis_persistence "$REDIS_CONF"
 systemctl enable redis-server
 systemctl restart redis-server
+log "Verifying Redis persistence settings"
+redis_ready=0
+for _ in $(seq 1 15); do
+    if redis-cli -h 127.0.0.1 -a "$REDIS_PASS" --no-auth-warning ping 2>/dev/null | grep -q PONG; then
+        redis_ready=1
+        break
+    fi
+    sleep 2
+done
+[ "$redis_ready" -eq 1 ] || die "Redis did not become ready after configuration."
+redis_aof="$(redis-cli -h 127.0.0.1 -a "$REDIS_PASS" --no-auth-warning --raw CONFIG GET appendonly | tail -n1)"
+redis_fsync="$(redis-cli -h 127.0.0.1 -a "$REDIS_PASS" --no-auth-warning --raw CONFIG GET appendfsync | tail -n1)"
+[ "$redis_aof" = "yes" ] || die "Redis appendonly is not enabled (reported: $redis_aof)."
+[ "$redis_fsync" = "everysec" ] || die "Redis appendfsync is not everysec (reported: $redis_fsync)."
 
 log "Installing PHP dependencies"
 composer_install
@@ -95,6 +109,55 @@ artisan optimize
 build_frontend
 
 log "Configuring nginx"
+systemctl enable --now "php${PHP_VERSION}-fpm" nginx
+sed -e "s|__APP_DIR__|${APP_DIR}|g" \
+    -e "s|__PORT__|${BEACON_PORT}|g" \
+    -e "s|__SERVER_NAME__|${BEACON_SERVER_NAME}|g" \
+    -e "s|__PHP_SOCK__|${PHP_SOCK}|g" \
+    "$APP_DIR/deploy/nginx/beacon.conf.template" >/etc/nginx/sites-available/beacon
+ln -sfn /etc/nginx/sites-available/beacon /etc/nginx/sites-enabled/beacon
+rm -f /etc/nginx/sites-enabled/default
+nginx -t
+systemctl reload nginx
+systemctl restart "php${PHP_VERSION}-fpm"
+
+log "Installing syslog receiver and worker"
+install_services
+check_services
+
+save_deploy_conf
+
+log "Health check"
+ok=0
+for _ in $(seq 1 15); do
+    if out="$(curl -fsS "http://127.0.0.1:${BEACON_PORT}/api/health/dependencies" 2>/dev/null)"; then ok=1; break; fi
+    sleep 2
+done
+if [ "$ok" -ne 1 ]; then
+    warn "Health check failed. Look at: journalctl -u php${PHP_VERSION}-fpm -n 50; tail /var/log/nginx/error.log; tail ${APP_DIR}/storage/logs/*.log"
+    exit 1
+fi
+echo "$out"
+
+if [ -t 0 ]; then
+    email="${ADMIN_EMAIL:-}"
+    if [ -z "$email" ]; then
+        read -r -p "Admin email for the first user (empty to skip): " email || true
+    fi
+    if [ -n "$email" ]; then
+        artisan beacon:user-create "Beacon Admin" "$email" --role=admin
+    fi
+fi
+
+cat <<DONE
+
+Beacon is installed.
+  Web console : http://<server-ip>$([ "$BEACON_PORT" = "80" ] || printf ':%s' "$BEACON_PORT")/
+  API health  : http://<server-ip>/api/health
+  Syslog      : UDP/TCP 514 on this server (register each device with its IP first)
+  Update      : sudo ./deploy/update.sh
+  Create user : cd ${APP_DIR} && sudo -u www-data php artisan beacon:user-create "Name" email --role=admin
+DONE
 systemctl enable --now "php${PHP_VERSION}-fpm" nginx
 sed -e "s|__APP_DIR__|${APP_DIR}|g" \
     -e "s|__PORT__|${BEACON_PORT}|g" \

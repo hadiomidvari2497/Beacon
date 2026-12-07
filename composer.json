@@ -3,12 +3,17 @@
   "name": "beacon/platform",
   "type": "project",
   "description": "Beacon log collection and monitoring platform",
-  "keywords": ["beacon", "logging", "monitoring"],
+  "keywords": [
+    "beacon",
+    "logging",
+    "monitoring"
+  ],
   "license": "proprietary",
   "require": {
     "php": "^8.3",
     "laravel/framework": "^13.0",
-    "predis/predis": "^3.2"
+    "predis/predis": "^3.2",
+    "phpseclib/phpseclib": "^3.0"
   },
   "require-dev": {
     "laravel/pint": "^1.24",

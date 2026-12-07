@@ -48,7 +48,7 @@ const groups = computed<NavGroup[]>(() =>
       label: 'nav.group.manage' as MessageKey,
       items: [
         { to: '/devices', label: 'nav.devices', icon: 'pi-server', roles: ['admin', 'operator'] },
-        { label: 'nav.agents', icon: 'pi-microchip' },
+        { to: '/agents', label: 'nav.agents', icon: 'pi-microchip' },
         { label: 'nav.settings', icon: 'pi-cog' },
       ] as NavItem[],
     },

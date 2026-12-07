@@ -91,6 +91,27 @@ env_ensure_secret() {
 gen_hex()    { openssl rand -hex 24; }
 gen_appkey() { printf 'base64:%s' "$(openssl rand -base64 32)"; }
 
+# Ensure Redis persistence directives are active, even when Ubuntu defaults are commented out.
+# Keep one canonical directive and preserve unrelated settings. Back up the original once.
+configure_redis_persistence() {
+    local conf="${1:?Redis config path is required}" tmp
+    [ -f "$conf" ] || die "Redis config not found: $conf"
+    if [ ! -e "${conf}.beacon-backup" ]; then cp -a "$conf" "${conf}.beacon-backup"; fi
+    tmp="$(mktemp "${conf}.XXXXXX")"
+    if ! awk '
+        /^[[:space:]]*#?[[:space:]]*appendonly[[:space:]]+/ { if (!appendonly++) print "appendonly yes"; next }
+        /^[[:space:]]*#?[[:space:]]*appendfsync[[:space:]]+/ { if (!appendfsync++) print "appendfsync everysec"; next }
+        { print }
+        END { if (!appendonly) print "appendonly yes"; if (!appendfsync) print "appendfsync everysec" }
+    ' "$conf" >"$tmp"; then
+        rm -f "$tmp"
+        die "Could not prepare Redis persistence configuration."
+    fi
+    chmod --reference="$conf" "$tmp"
+    chown --reference="$conf" "$tmp"
+    mv "$tmp" "$conf"
+}
+
 # ---- app tasks ----
 artisan() { (cd "$APP_DIR" && runuser -u www-data -- php artisan "$@"); }
 

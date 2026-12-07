@@ -10,6 +10,7 @@ class Device extends Model
     protected $fillable = [
         'uuid', 'name', 'hostname', 'platform', 'ip_address',
         'agent_version', 'agent_token_hash', 'metadata', 'last_seen_at', 'disabled_at',
+        'availability_method', 'last_probe_at', 'last_probe_success_at',
     ];
 
     protected $hidden = ['agent_token_hash'];
@@ -22,6 +23,8 @@ class Device extends Model
             'metadata' => 'array',
             'last_seen_at' => 'datetime',
             'disabled_at' => 'datetime',
+            'last_probe_at' => 'datetime',
+            'last_probe_success_at' => 'datetime',
         ];
     }
 
@@ -34,6 +37,17 @@ class Device extends Model
     {
         if ($this->disabled_at !== null) {
             return 'disabled';
+        }
+
+        if ($this->availability_method === 'icmp') {
+            if ($this->last_probe_at === null) {
+                return 'pending';
+            }
+
+            return $this->last_probe_success_at !== null
+                && $this->last_probe_success_at->greaterThanOrEqualTo(now()->subMinutes(2))
+                ? 'online'
+                : 'offline';
         }
 
         if ($this->last_seen_at === null) {

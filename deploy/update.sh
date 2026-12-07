@@ -13,6 +13,9 @@ cd "$APP_DIR"
 log "Pulling latest code"
 git pull --ff-only
 
+log "Ensuring ICMP monitoring dependency"
+apt-get install -y iputils-ping
+
 log "Installing PHP dependencies"
 composer_install
 fix_permissions

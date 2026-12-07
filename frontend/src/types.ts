@@ -31,6 +31,7 @@ export interface DeviceRow {
   hostname: string | null
   platform: string
   ip_address: string | null
+  availability_method?: 'agent' | 'icmp'
   agent_version: string | null
   status: DeviceStatus
   last_seen_at: string | null

@@ -38,8 +38,13 @@ class SyslogProcessCommand extends Command
             try {
                 $processed = $processor->processBatch($batch);
             } catch (Throwable $e) {
-                $this->error('Batch failed, will retry: '.$e->getMessage());
+                $this->error('Batch failed: '.$e->getMessage());
                 report($e);
+
+                if ($once) {
+                    return self::FAILURE;
+                }
+
                 sleep(2);
 
                 continue;

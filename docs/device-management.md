@@ -10,11 +10,17 @@ Beacon stores inventory metadata in MySQL. Log payloads are not stored in these 
 - The response includes a random `agent_token` exactly once. Store it in the target host's secret store.
 - Only the SHA-256 hash of the agent token is persisted. The token can be rotated with `POST /api/devices/{device}/token/rotate`; rotation immediately invalidates the old token.
 - A device can be disabled with `PATCH /api/devices/{device}` and `{"disabled":true}`. Re-enable with `{"disabled":false}`.
-- Device status is derived from `disabled_at` and `last_seen_at`: disabled, pending (never checked in), online (heartbeat within five minutes), or offline.
+- Devices use an explicit availability method: `agent` (default) or `icmp`.
+- Agent devices are online while an authenticated heartbeat has arrived within five minutes.
+- ICMP devices are probed once per minute by `beacon:devices-probe`. A successful probe within two minutes means online; failed or stale probes mean offline. A device is pending until its first probe.
+- Syslog activity updates `last_seen_at` for event recency, but does not determine the online status of ICMP-monitored devices.
+- Existing devices with an active Syslog source and no recorded Agent version are automatically switched to ICMP monitoring by the migration.
 
 ## Heartbeat
 
 Agents call `POST /api/devices/{device}/heartbeat` every 60 seconds with the `X-Beacon-Agent-Token` header. The API updates last-seen time, observed IP address and optional agent version. A disabled device or invalid token receives HTTP 401.
+
+For network appliances and other devices without an Agent, register them with `availability_method: icmp` and an IP address. The server must have the system `ping` utility installed and network access to the target. ICMP reachability is an availability signal, not proof that the Syslog collector or application is healthy.
 
 Example:
 

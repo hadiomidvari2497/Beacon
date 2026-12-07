@@ -1,10 +1,12 @@
 <?php
 
+use App\Http\Controllers\Api\AgentDownloadController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\DeviceController;
 use App\Http\Controllers\Api\EventController;
 use App\Http\Controllers\Api\HealthController;
 use App\Http\Controllers\Api\IngestStatusController;
+use App\Http\Controllers\Api\RemoteAgentInstallationController;
 use App\Http\Controllers\Api\SourceController;
 use Illuminate\Support\Facades\Route;
 
@@ -21,6 +23,9 @@ Route::middleware('auth.api')->group(function (): void {
     Route::post('/auth/logout', [AuthController::class, 'logout'])->name('api.auth.logout');
 
     Route::middleware('role:admin,operator,viewer')->group(function (): void {
+        Route::get('/agents/download/{file}', AgentDownloadController::class)
+            ->where('file', '[A-Za-z0-9._-]+')
+            ->name('api.agents.download');
         Route::get('/events', [EventController::class, 'index'])->name('api.events.index');
         Route::get('/events/{event}', [EventController::class, 'show'])
             ->whereNumber('event')
@@ -30,6 +35,10 @@ Route::middleware('auth.api')->group(function (): void {
     Route::middleware('role:admin,operator')->group(function (): void {
         Route::get('/ingest/status', IngestStatusController::class)->name('api.ingest.status');
         Route::apiResource('devices', DeviceController::class);
+        Route::post('/devices/{device}/ssh/test', [RemoteAgentInstallationController::class, 'test'])
+            ->name('api.devices.ssh.test');
+        Route::post('/devices/{device}/ssh/install', [RemoteAgentInstallationController::class, 'install'])
+            ->name('api.devices.ssh.install');
         Route::post('/devices/{device}/token/rotate', [DeviceController::class, 'rotateToken'])
             ->name('api.devices.token.rotate');
         Route::apiResource('devices.sources', SourceController::class)

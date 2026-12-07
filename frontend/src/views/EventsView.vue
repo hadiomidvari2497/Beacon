@@ -18,7 +18,7 @@ import { fetchAllDevices } from '@/lib/devices'
 import type { MessageKey } from '@/i18n/messages'
 import { severityKey, type DeviceRow, type EventRow } from '@/types'
 
-type Range = '15m' | '1h' | '24h' | '7d' | 'all'
+type Range = '15m' | '1h' | '24h' | '7d' | 'all' | 'custom'
 interface EventPage {
   data: EventRow[]
   meta: { per_page: number; next_cursor: string | null }
@@ -26,14 +26,16 @@ interface EventPage {
 
 const PAGE_SIZE = 50
 const LIVE_MS = 5000
-const RANGE_MS: Record<Exclude<Range, 'all'>, number> = { '15m': 15 * 60_000, '1h': 3_600_000, '24h': 86_400_000, '7d': 604_800_000 }
+const RANGE_MS: Record<Exclude<Range, 'all' | 'custom'>, number> = { '15m': 15 * 60_000, '1h': 3_600_000, '24h': 86_400_000, '7d': 604_800_000 }
 
 const { t, n, dir, ago } = useLocale()
 const toast = useToast()
 
 /** -1 and 'all' mean "no filter": PrimeVue Select only shows a label for a real option value. */
-const filters = reactive<{ q: string; severity: number; device: string; range: Range }>({
+const filters = reactive<{ q: string; severity: number; device: string; range: Range; from: string; to: string }>({
   q: '',
+  from: '',
+  to: '',
   severity: -1,
   device: 'all',
   range: '24h',
@@ -54,13 +56,18 @@ const severityOptions = computed(() => [
 ])
 const deviceOptions = computed(() => [
   { label: t('ev.device.all'), value: 'all' },
-  ...devices.value.map((d) => ({ label: d.name, value: d.uuid })),
+  ...devices.value.map((d) => ({ label: d.ip_address ? `${d.name} · ${d.ip_address}` : d.name, value: d.uuid })),
 ])
 const rangeOptions = computed(() =>
-  (['15m', '1h', '24h', '7d', 'all'] as Range[]).map((value) => ({ label: t(`ev.range.${value}` as MessageKey), value })),
+  (['15m', '1h', '24h', '7d', 'all', 'custom'] as Range[]).map((value) => ({ label: t(`ev.range.${value}` as MessageKey), value })),
 )
 
 const filtersActive = computed(() => filters.q !== '' || filters.severity !== -1 || filters.device !== 'all' || filters.range !== '24h')
+
+function toIso(local: string): string | null {
+  const d = new Date(local)
+  return local && !Number.isNaN(d.getTime()) ? d.toISOString() : null
+}
 
 function query(after?: string | null): string {
   const params = new URLSearchParams({ per_page: String(PAGE_SIZE) })
@@ -68,7 +75,14 @@ function query(after?: string | null): string {
   if (q) params.set('q', q)
   if (filters.severity !== -1) params.set('severity_max', String(filters.severity))
   if (filters.device !== 'all') params.set('device', filters.device)
-  if (filters.range !== 'all') params.set('from', new Date(Date.now() - RANGE_MS[filters.range]).toISOString())
+  if (filters.range === 'custom') {
+    const from = toIso(filters.from)
+    const to = toIso(filters.to)
+    if (from) params.set('from', from)
+    if (to) params.set('to', to)
+  } else if (filters.range !== 'all') {
+    params.set('from', new Date(Date.now() - RANGE_MS[filters.range]).toISOString())
+  }
   if (after) params.set('cursor', after)
   return params.toString()
 }
@@ -135,7 +149,7 @@ watch(live, (on) => {
 
 let debounce: ReturnType<typeof setTimeout> | undefined
 watch(
-  () => [filters.q, filters.severity, filters.device, filters.range],
+  () => [filters.q, filters.severity, filters.device, filters.range, filters.from, filters.to],
   () => {
     clearTimeout(debounce)
     debounce = setTimeout(reload, 350)
@@ -143,7 +157,7 @@ watch(
 )
 
 function clearFilters() {
-  Object.assign(filters, { q: '', severity: -1, device: 'all', range: '24h' })
+  Object.assign(filters, { q: '', severity: -1, device: 'all', range: '24h', from: '', to: '' })
 }
 
 onMounted(() => {
@@ -227,6 +241,10 @@ const fields = computed(() => {
         :aria-label="t('ev.f.device')"
       />
       <Select v-model="filters.range" :options="rangeOptions" option-label="label" option-value="value" class="w-full sm:w-44" :aria-label="t('ev.col.time')" />
+      <template v-if="filters.range === 'custom'">
+        <input v-model="filters.from" type="datetime-local" dir="ltr" class="custom-date" :aria-label="t('ev.range.from')">
+        <input v-model="filters.to" type="datetime-local" dir="ltr" class="custom-date" :aria-label="t('ev.range.to')">
+      </template>
       <label class="flex cursor-pointer items-center gap-2 text-sm font-medium">
         <ToggleSwitch v-model="live" />
         {{ t('ev.live') }}
@@ -360,3 +378,19 @@ const fields = computed(() => {
     </Drawer>
   </div>
 </template>
+
+<style scoped>
+.custom-date {
+  height: 2.5rem;
+  border: 1px solid var(--app-border);
+  border-radius: var(--p-border-radius-md);
+  background: var(--app-panel);
+  padding: 0 0.7rem;
+  color: var(--p-text-color);
+  font-size: 0.875rem;
+}
+.custom-date:focus {
+  outline: none;
+  border-color: var(--p-primary-color);
+}
+</style>

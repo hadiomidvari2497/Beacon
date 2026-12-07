@@ -16,6 +16,7 @@ export const router = createRouter({
   routes: [
     { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue'), meta: { requiresAuth: false } },
     { path: '/', name: 'dashboard', component: () => import('@/views/DashboardView.vue'), meta: { titleKey: 'nav.dashboard', requiresAuth: true } },
+    { path: '/agents', name: 'agents', component: () => import('@/views/AgentDownloadsView.vue'), meta: { titleKey: 'agents.title', requiresAuth: true } },
     { path: '/events', name: 'events', component: () => import('@/views/EventsView.vue'), meta: { titleKey: 'nav.explorer', requiresAuth: true } },
     {
       path: '/devices',
