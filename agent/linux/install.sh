@@ -113,7 +113,7 @@ start_agent() {
   if running; then echo "Beacon Agent already running."; return 0; fi
   rm -f "$PIDFILE"
   touch "$LOGFILE"; chown "$AGENT_USER":"$AGENT_USER" "$LOGFILE"
-  su -s /bin/bash -c "nohup '$AGENT' >> '$LOGFILE' 2>&1 & echo \\$!" "$AGENT_USER" > "$PIDFILE"
+  su -s /bin/bash -c "nohup '$AGENT' >> '$LOGFILE' 2>&1 & echo \$!" "$AGENT_USER" > "$PIDFILE"
   sleep 1
   running || { rm -f "$PIDFILE"; echo "Agent failed to start; inspect $LOGFILE." >&2; return 1; }
   echo "Beacon Agent started."
@@ -123,7 +123,7 @@ stop_agent() {
   PID="$(cat "$PIDFILE")"; kill "$PID" 2>/dev/null || true
   COUNT=0
   while kill -0 "$PID" 2>/dev/null && [ "$COUNT" -lt 10 ]; do sleep 1; COUNT=$((COUNT + 1)); done
-  kill -9 "$PID" 2>/dev/null || true
+  if kill -0 "$PID" 2>/dev/null; then kill -9 "$PID" 2>/dev/null || true; fi
   rm -f "$PIDFILE"; echo "Beacon Agent stopped."
 }
 case "$1" in
