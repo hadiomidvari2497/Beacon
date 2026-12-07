@@ -33,12 +33,12 @@ or source control.
 Copy the `agent/linux` directory to the Ubuntu server, then run:
 
 ```bash
-sudo ./install.sh --url https://BEACON_HOST --device-id DEVICE_ID --token DEVICE_TOKEN
+sudo bash ./install.sh --url https://BEACON_HOST --device-id DEVICE_ID --token DEVICE_TOKEN
 ```
 
 For example, replace all three placeholders with the actual Beacon URL, device
 ID, and token. Use HTTPS in production. The installer stores credentials in
-`/etc/beacon-agent.conf` with root-only permissions and creates a systemd
+`/etc/beacon-agent.conf` with permissions restricted to root and the dedicated Agent service account and creates a systemd
 service named `beacon-agent`.
 
 ## 3. Verify
@@ -57,7 +57,7 @@ heartbeat. The API endpoint must be reachable from the monitored server.
 From the directory containing the scripts:
 
 ```bash
-sudo ./uninstall.sh
+sudo bash ./uninstall.sh
 ```
 
 Uninstalling the Agent does not delete the device or its events from Beacon.
