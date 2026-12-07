@@ -6,6 +6,7 @@ use App\Models\Device;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class DeviceController
 {
@@ -22,7 +23,8 @@ class DeviceController
             'name' => ['required', 'string', 'max:150'],
             'hostname' => ['nullable', 'string', 'max:255'],
             'platform' => ['required', 'string', 'max:50'],
-            'ip_address' => ['nullable', 'ip'],
+            'ip_address' => ['nullable', 'ip', 'required_if:availability_method,icmp'],
+            'availability_method' => ['sometimes', 'in:agent,icmp'],
             'metadata' => ['nullable', 'array'],
         ]);
 
@@ -52,9 +54,18 @@ class DeviceController
             'hostname' => ['sometimes', 'nullable', 'string', 'max:255'],
             'platform' => ['sometimes', 'required', 'string', 'max:50'],
             'ip_address' => ['sometimes', 'nullable', 'ip'],
+            'availability_method' => ['sometimes', 'required', 'in:agent,icmp'],
             'metadata' => ['sometimes', 'nullable', 'array'],
             'disabled' => ['sometimes', 'boolean'],
         ]);
+
+        $availabilityMethod = $data['availability_method'] ?? $device->availability_method;
+        $ipAddress = array_key_exists('ip_address', $data) ? $data['ip_address'] : $device->ip_address;
+        if ($availabilityMethod === 'icmp' && blank($ipAddress)) {
+            throw ValidationException::withMessages([
+                'ip_address' => 'An IP address is required for ICMP monitoring.',
+            ]);
+        }
 
         if (array_key_exists('disabled', $data)) {
             $device->disabled_at = $data['disabled'] ? ($device->disabled_at ?? now()) : null;

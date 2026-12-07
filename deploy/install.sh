@@ -39,7 +39,7 @@ apt-get install -y \
     "php${PHP_VERSION}-mbstring" "php${PHP_VERSION}-xml" "php${PHP_VERSION}-curl" \
     "php${PHP_VERSION}-intl" "php${PHP_VERSION}-zip" "php${PHP_VERSION}-bcmath" \
     "php${PHP_VERSION}-opcache" \
-    git unzip curl openssl ca-certificates xz-utils
+    git unzip curl openssl ca-certificates xz-utils iputils-ping
 
 log "Preparing .env"
 [ -f "$ENV_FILE" ] || cp "$APP_DIR/.env.example" "$ENV_FILE"
