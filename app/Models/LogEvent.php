@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Logs\LogExplainer;
+
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -59,6 +61,7 @@ class LogEvent extends Model
             'app_name' => $this->app_name,
             'protocol' => $this->protocol,
             'message' => $this->message,
+            'explanation' => app(LogExplainer::class)->explain($this->message, $this->app_name, $this->severity),
             'device' => $this->device ? ['uuid' => $this->device->uuid, 'name' => $this->device->name] : null,
         ];
 
