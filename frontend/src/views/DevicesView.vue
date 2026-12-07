@@ -343,7 +343,7 @@ onMounted(loadDevices)
         </div>
         <p v-if="sshError" class="text-sm text-red-600 dark:text-red-300" role="alert">{{ sshError }}</p>
         <div class="flex flex-wrap justify-end gap-2 pt-2">
-          <Button type="button" :label="t('dev.form.cancel')" severity="secondary" text @click="sshInstallDialog = false" />
+          <Button type="button" :label="t('dev.form.cancel')" severity="secondary" text @click="closeSshInstallDialog" />
           <Button v-if="!sshFingerprint" type="submit" :label="testingSsh ? t('dev.ssh.testing') : t('dev.ssh.test')" :loading="testingSsh" :disabled="testingSsh" />
           <Button v-else type="button" :label="installingSsh ? t('dev.ssh.installing') : t('dev.ssh.install')" icon="pi pi-download" :loading="installingSsh" :disabled="installingSsh || !trustHostKey" @click="installAgentOverSsh" />
         </div>
