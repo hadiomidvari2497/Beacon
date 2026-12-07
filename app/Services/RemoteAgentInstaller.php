@@ -45,7 +45,7 @@ class RemoteAgentInstaller
             $this->login($sftp, $credentials);
             $this->assertFingerprint($sftp, $expectedFingerprint);
 
-            if (!$sftp->mkdir($remoteDir, 0700)) {
+            if (! $sftp->mkdir($remoteDir, 0700)) {
                 throw new RuntimeException('Could not create a temporary directory on the remote host.');
             }
 
@@ -56,13 +56,13 @@ class RemoteAgentInstaller
 
             foreach ($files as $name => $localPath) {
                 $contents = @file_get_contents($localPath);
-                if ($contents === false || !$sftp->put($remoteDir.'/'.$name, $contents, SFTP::SOURCE_STRING)) {
+                if ($contents === false || ! $sftp->put($remoteDir.'/'.$name, $contents, SFTP::SOURCE_STRING)) {
                     throw new RuntimeException('Could not transfer '.$name.' to the remote host.');
                 }
                 $sftp->chmod(0700, $remoteDir.'/'.$name);
             }
 
-            if (!$sftp->put($remoteDir.'/agent-token', $token, SFTP::SOURCE_STRING)) {
+            if (! $sftp->put($remoteDir.'/agent-token', $token, SFTP::SOURCE_STRING)) {
                 throw new RuntimeException('Could not transfer the one-time agent token.');
             }
             $sftp->chmod(0600, $remoteDir.'/agent-token');
@@ -74,7 +74,7 @@ class RemoteAgentInstaller
                .'; rc=$?; echo "__BEACON_EXIT:$rc"';
 
             $output = (string) $ssh->exec($command);
-            if (!preg_match('/__BEACON_EXIT:(\d+)\s*$/', trim($output), $matches)) {
+            if (! preg_match('/__BEACON_EXIT:(\d+)\s*$/', trim($output), $matches)) {
                 throw new RuntimeException('The remote installer did not return a completion status. Output: '.$this->safeOutput($output));
             }
             if ((int) $matches[1] !== 0) {
@@ -113,7 +113,7 @@ class RemoteAgentInstaller
             $authenticated = $connection->login($credentials['username'], $key);
         }
 
-        if (!$authenticated) {
+        if (! $authenticated) {
             throw new RuntimeException('SSH authentication failed. Check the username and credentials.');
         }
     }
@@ -121,7 +121,7 @@ class RemoteAgentInstaller
     private function fingerprint(SSH2 $connection): string
     {
         $key = $connection->getServerPublicHostKey();
-        if (!is_string($key) || $key === '') {
+        if (! is_string($key) || $key === '') {
             throw new RuntimeException('Could not retrieve the SSH host key.');
         }
 
@@ -130,7 +130,7 @@ class RemoteAgentInstaller
 
     private function assertFingerprint(SSH2 $connection, string $expected): void
     {
-        if (!hash_equals($expected, $this->fingerprint($connection))) {
+        if (! hash_equals($expected, $this->fingerprint($connection))) {
             throw new RuntimeException('SSH host key changed. Verify the server identity before retrying.');
         }
     }
