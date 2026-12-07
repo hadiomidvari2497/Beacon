@@ -22,7 +22,7 @@ class AgentDownloadController
         $path = base_path($downloads[$file]);
 
         if (! is_file($path) || ! is_readable($path)) {
-            throw new NotFoundHttpException;
+            throw new NotFoundHttpException();
         }
 
         return response()->download($path, 'beacon-ubuntu-'.$file, [
