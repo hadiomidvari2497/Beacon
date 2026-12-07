@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Models\Device;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Str;
 
 class DeviceController
@@ -61,7 +62,7 @@ class DeviceController
         $availabilityMethod = $data['availability_method'] ?? $device->availability_method;
         $ipAddress = array_key_exists('ip_address', $data) ? $data['ip_address'] : $device->ip_address;
         if ($availabilityMethod === 'icmp' && blank($ipAddress)) {
-            throw \Illuminate\Validation\ValidationException::withMessages([
+            throw ValidationException::withMessages([
                 'ip_address' => 'An IP address is required for ICMP monitoring.',
             ]);
         }
