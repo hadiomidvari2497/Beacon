@@ -59,7 +59,7 @@ class DeviceController
         ]);
 
         $availabilityMethod = $data['availability_method'] ?? $device->availability_method;
-        $ipAddress = $data['ip_address'] ?? $device->ip_address;
+        $ipAddress = array_key_exists('ip_address', $data) ? $data['ip_address'] : $device->ip_address;
         if ($availabilityMethod === 'icmp' && blank($ipAddress)) {
             throw \Illuminate\Validation\ValidationException::withMessages([
                 'ip_address' => 'An IP address is required for ICMP monitoring.',
