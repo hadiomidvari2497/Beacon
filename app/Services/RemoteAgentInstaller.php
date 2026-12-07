@@ -29,6 +29,7 @@ class RemoteAgentInstaller
 
         try {
             $this->assertFingerprint($ssh, $expectedFingerprint);
+            $ssh->setTimeout(180);
 
             $uid = trim((string) $ssh->exec('id -u'));
             if ($uid !== '0') {
