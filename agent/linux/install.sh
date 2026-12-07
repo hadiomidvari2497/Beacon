@@ -15,12 +15,18 @@ while (($#)); do
   case "$1" in
     --url) BEACON_URL="${2:?Missing --url}"; shift 2 ;;
     --device-id) DEVICE_ID="${2:?Missing --device-id}"; shift 2 ;;
-    --token) AGENT_TOKEN="${2:?Missing --token}"; shift 2 ;;\n    --token-file) TOKEN_FILE="${2:?Missing --token-file}"; shift 2 ;;
+    --token) AGENT_TOKEN="${2:?Missing --token}"; shift 2 ;;
+    --token-file) TOKEN_FILE="${2:?Missing --token-file}"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
   esac
 done
-[[ $EUID -eq 0 ]] || { echo "Run as root." >&2; exit 1; }\nif [[ -n "$TOKEN_FILE" ]]; then\n  [[ -r "$TOKEN_FILE" ]] || { echo "Token file is not readable." >&2; exit 2; }\n  AGENT_TOKEN="$(<"$TOKEN_FILE")"\n  rm -f -- "$TOKEN_FILE"\nfi
+[[ $EUID -eq 0 ]] || { echo "Run as root." >&2; exit 1; }
+if [[ -n "$TOKEN_FILE" ]]; then
+  [[ -r "$TOKEN_FILE" ]] || { echo "Token file is not readable." >&2; exit 2; }
+  AGENT_TOKEN="$(<"$TOKEN_FILE")"
+  rm -f -- "$TOKEN_FILE"
+fi
 
 OS_ID=""
 if [[ -r /etc/os-release ]]; then
