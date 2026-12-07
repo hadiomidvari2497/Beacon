@@ -16,7 +16,7 @@ class AgentDownloadController
         ];
 
         if (! isset($downloads[$file])) {
-            throw new NotFoundHttpException;
+            throw new NotFoundHttpException();
         }
 
         $path = base_path($downloads[$file]);
