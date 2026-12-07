@@ -76,6 +76,7 @@ final class LogExplainer
         if (preg_match('/Out of memory: Killed process (\d+) \(([^)]+)\)/i', $text, $m)
             || preg_match('/oom-kill:.*?task=([^, ]+)/i', $text, $m)) {
             $process = $m[2] ?? $m[1];
+
             return $this->result(
                 'سیستم به دلیل کمبود حافظه، یک فرایند را متوقف کرده است.',
                 sprintf('حافظه‌ی در دسترس کافی نبوده و سیستم برای آزاد کردن حافظه، فرایند %s را متوقف کرده است.', $process),
