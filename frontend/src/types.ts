@@ -52,6 +52,7 @@ export interface EventRow {
   app_name: string | null
   protocol: string
   message: string
+  explanation?: { summary: string; meaning: string; action: string | null; category: string; matched: boolean }
   device: { uuid: string; name: string } | null
   raw?: string
   format?: string

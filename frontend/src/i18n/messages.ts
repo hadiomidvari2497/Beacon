@@ -131,7 +131,10 @@ const fa = {
   'ev.f.facility': 'Facility',
   'ev.f.protocol': 'پروتکل',
   'ev.f.format': 'قالب پیام',
-  'ev.f.message': 'پیام',
+  'ev.explain.title': 'توضیح ساده',
+  'ev.explain.action': 'پیشنهاد برای بررسی',
+  'ev.explain.notMatched': 'این پیام با الگوهای فعلی Beacon تطبیق داده نشد؛ توضیح بالا عمومی است.',
+  'ev.f.message': 'متن اصلی لاگ',
   'ev.f.raw': 'پیام خام',
   'ev.detail.loadingRaw': 'در حال دریافت پیام خام…',
 
@@ -442,7 +445,10 @@ const en: Record<MessageKey, string> = {
   'ev.f.facility': 'Facility',
   'ev.f.protocol': 'Protocol',
   'ev.f.format': 'Message format',
-  'ev.f.message': 'Message',
+  'ev.explain.title': 'Plain-language explanation',
+  'ev.explain.action': 'Suggested follow-up',
+  'ev.explain.notMatched': 'This message did not match a known Beacon pattern; the explanation above is generic.',
+  'ev.f.message': 'Original log message',
   'ev.f.raw': 'Raw message',
   'ev.detail.loadingRaw': 'Loading raw message…',
 

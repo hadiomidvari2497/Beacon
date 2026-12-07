@@ -315,7 +315,8 @@ const fields = computed(() => {
                 <span class="log-text block truncate">{{ event.app_name || '—' }}</span>
               </td>
               <td class="mono px-2 py-2 align-top text-[0.8125rem]">
-                <span class="log-text line-clamp-2 break-words md:line-clamp-1">{{ event.message }}</span>
+                <span v-if="event.explanation" class="block line-clamp-2 break-words text-sm font-medium text-(--app-text)">{{ event.explanation.summary }}</span>
+                <span class="log-text mt-0.5 block line-clamp-2 break-words text-xs text-(--app-muted)">{{ event.message }}</span>
               </td>
             </tr>
           </tbody>
@@ -335,6 +336,17 @@ const fields = computed(() => {
           <span class="num mono text-sm" dir="ltr">{{ formatDateTime(shown.received_at) }}</span>
           <span class="text-sm text-(--app-muted)">{{ ago(shown.received_at) }}</span>
         </div>
+
+        <section v-if="shown.explanation" class="rounded-xl border border-(--p-primary-color)/25 bg-(--p-primary-color)/5 p-4">
+          <h3 class="mb-2 text-sm font-bold">{{ t('ev.explain.title') }}</h3>
+          <p class="font-semibold leading-relaxed">{{ shown.explanation.summary }}</p>
+          <p class="mt-2 text-sm leading-relaxed text-(--app-muted)">{{ shown.explanation.meaning }}</p>
+          <div v-if="shown.explanation.action" class="mt-3 border-t border-(--app-border-soft) pt-3">
+            <p class="text-xs font-semibold text-(--app-muted)">{{ t('ev.explain.action') }}</p>
+            <p class="mt-1 text-sm leading-relaxed">{{ shown.explanation.action }}</p>
+          </div>
+          <p v-if="!shown.explanation.matched" class="mt-3 text-xs text-(--app-muted)">{{ t('ev.explain.notMatched') }}</p>
+        </section>
 
         <section>
           <div class="mb-1.5 flex items-center justify-between">
