@@ -98,6 +98,8 @@ export async function logout(): Promise<void> {
     if (readToken()) {
       await api<{ message: string }>('/api/auth/logout', { method: 'POST' })
     }
+  } catch {
+    // Always clear the local session, even when the API is unreachable.
   } finally {
     saveToken(null)
     currentUser.value = null
