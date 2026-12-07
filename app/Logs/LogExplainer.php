@@ -37,6 +37,7 @@ final class LogExplainer
         if (preg_match('/%?(?:LINK|LINEPROTO)-\d+-UPDOWN:.*?Interface\s+([^, ]+).*?state to\s+(up|down)\b/i', $text, $m)
             || preg_match('/Interface\s+([^, ]+)\s+(?:link state|state)\s+(up|down)\b/i', $text, $m)) {
             $up = strtolower($m[2]) === 'up';
+
             return $this->result(
                 $up ? 'اتصال یک رابط شبکه دوباره برقرار شده است.' : 'اتصال یک رابط شبکه قطع شده است.',
                 sprintf('وضعیت رابط %s به %s تغییر کرده است.%s', $m[1], $up ? 'فعال' : 'غیرفعال', $up ? ' ارتباط شبکه از این رابط دوباره برقرار شده است.' : ' دستگاه ممکن است از طریق این رابط با شبکه ارتباط نداشته باشد.'),
