@@ -49,7 +49,7 @@ const installingSsh = ref(false)
 const sshFingerprint = ref('')
 const sshError = ref('')
 const trustHostKey = ref(false)
-const sshForm = reactive({ host: '', port: 22, username: 'root', auth_type: 'password' as 'password' | 'private_key', password: '', private_key: '', passphrase: '' })
+const sshForm = reactive({ host: '', port: '22', username: 'root', auth_type: 'password' as 'password' | 'private_key', password: '', private_key: '', passphrase: '' })
 const selectedDevice = ref<DeviceRow | null>(null)
 const deviceForm = reactive({ name: '', hostname: '', ip_address: '', platform: 'linux', availability_method: 'agent' as 'agent' | 'icmp', createSyslog: true })
 const sourceForm = reactive({ name: 'Syslog', type: 'syslog' })
@@ -154,9 +154,93 @@ async function copyToken() {
     pageError.value = 'Clipboard access is unavailable. Select and copy the token manually.'
   }
 }
+function openSshInstallDialog() {
+  if (!createdDeviceId.value) return
+  Object.assign(sshForm, {
+    host: createdDeviceHost.value,
+    port: '22',
+    username: 'root',
+    auth_type: 'password',
+    password: '',
+    private_key: '',
+    passphrase: '',
+  })
+  sshFingerprint.value = ''
+  sshError.value = ''
+  trustHostKey.value = false
+  sshInstallDialog.value = true
+}
+
+function closeSshInstallDialog() {
+  sshInstallDialog.value = false
+  Object.assign(sshForm, { password: '', private_key: '', passphrase: '' })
+  sshFingerprint.value = ''
+  trustHostKey.value = false
+}
+
+function sshCredentials() {
+  return {
+    host: sshForm.host,
+    port: sshForm.port,
+    username: sshForm.username,
+    auth_type: sshForm.auth_type,
+    password: sshForm.auth_type === 'password' ? sshForm.password : undefined,
+    private_key: sshForm.auth_type === 'private_key' ? sshForm.private_key : undefined,
+    passphrase: sshForm.auth_type === 'private_key' ? (sshForm.passphrase || undefined) : undefined,
+  }
+}
+
+async function testSshConnection() {
+  if (!createdDeviceId.value || testingSsh.value) return
+  testingSsh.value = true
+  sshError.value = ''
+  sshFingerprint.value = ''
+  trustHostKey.value = false
+  try {
+    const result = await apiRequest<{ status: string; host_key_fingerprint: string }>(
+      '/api/devices/' + createdDeviceId.value + '/ssh/test',
+      { method: 'POST', body: JSON.stringify(sshCredentials()) },
+    )
+    sshFingerprint.value = result.host_key_fingerprint
+  } catch (error) {
+    sshError.value = error instanceof Error ? error.message : t('dev.ssh.error')
+  } finally {
+    testingSsh.value = false
+  }
+}
+
+async function installAgentOverSsh() {
+  if (!createdDeviceId.value || !sshFingerprint.value || !trustHostKey.value || installingSsh.value) return
+  installingSsh.value = true
+  sshError.value = ''
+  try {
+    await apiRequest('/api/devices/' + createdDeviceId.value + '/ssh/install', {
+      method: 'POST',
+      body: JSON.stringify({
+        ...sshCredentials(),
+        host_key_fingerprint: sshFingerprint.value,
+        agent_token: agentToken.value,
+      }),
+    })
+    closeSshInstallDialog()
+    tokenDialog.value = false
+    notice.value = t('dev.ssh.success')
+    agentToken.value = ''
+    createdDeviceId.value = null
+    createdDeviceHost.value = ''
+    await loadDevices()
+  } catch (error) {
+    sshError.value = error instanceof Error ? error.message : t('dev.ssh.error')
+  } finally {
+    installingSsh.value = false
+  }
+}
+
 function closeTokenDialog() {
   tokenDialog.value = false
   agentToken.value = ''
+  createdDeviceId.value = null
+  createdDeviceHost.value = ''
   copied.value = false
 }
 
@@ -305,7 +389,7 @@ onMounted(loadDevices)
           </div>
           <div class="space-y-1">
             <label for="ssh-port" class="text-sm font-medium">{{ t('dev.ssh.port') }}</label>
-            <InputText id="ssh-port" v-model.number="sshForm.port" type="number" min="1" max="65535" class="w-full" required />
+            <InputText id="ssh-port" v-model="sshForm.port" type="number" min="1" max="65535" class="w-full" required />
           </div>
           <div class="space-y-1">
             <label for="ssh-username" class="text-sm font-medium">{{ t('dev.ssh.username') }}</label>
