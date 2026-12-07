@@ -1,9 +1,9 @@
 <?php
 
-namespace App\\Http\\Controllers\\Api;
+namespace App\Http\Controllers\Api;
 
-use Illuminate\\Http\\BinaryFileResponse;
-use Symfony\\Component\\HttpKernel\\Exception\\NotFoundHttpException;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 class AgentDownloadController
 {
