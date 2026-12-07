@@ -440,8 +440,9 @@ onMounted(loadDevices)
         <InputText :model-value="agentToken" readonly class="w-full font-mono" />
         <Button :label="copied ? t('dev.form.copied') : t('dev.form.copy')" icon="pi pi-copy" severity="secondary" @click="copyToken" />
       </div>
-      <div class="mt-5 flex justify-end">
-        <Button :label="t('dev.form.close')" @click="closeTokenDialog" />
+      <div class="mt-5 flex flex-wrap justify-end gap-2">
+        <Button :label="t('dev.ssh.install')" icon="pi pi-bolt" severity="success" @click="openSshInstallDialog" />
+        <Button :label="t('dev.form.close')" severity="secondary" @click="closeTokenDialog" />
       </div>
     </Dialog>
   </div>
