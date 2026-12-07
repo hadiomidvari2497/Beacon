@@ -13,7 +13,7 @@ async function download(file: string) {
   downloading.value = file
   error.value = ''
   try {
-    await downloadApiFile(`/api/agents/download/${file}`, `beacon-ubuntu-${file}`)
+    await downloadApiFile(`/api/agents/download/${file}`, file)
   } catch {
     error.value = t('agents.downloadError')
   } finally {
