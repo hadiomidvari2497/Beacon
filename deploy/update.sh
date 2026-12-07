@@ -24,4 +24,6 @@ artisan optimize
 build_frontend
 
 systemctl reload "php${PHP_VERSION}-fpm" nginx
+restart_services
+check_services
 log "Updated."

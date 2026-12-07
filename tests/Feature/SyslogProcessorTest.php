@@ -1,0 +1,178 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Ingest\DeviceResolver;
+use App\Ingest\Queue\ArrayIngestQueue;
+use App\Ingest\Store\DatabaseLogStore;
+use App\Ingest\Store\LogStore;
+use App\Ingest\Syslog\SyslogParser;
+use App\Ingest\SyslogProcessor;
+use App\Models\Device;
+use App\Models\LogEvent;
+use App\Models\Source;
+use DateTimeInterface;
+use Illuminate\Contracts\Pagination\CursorPaginator;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
+use RuntimeException;
+use Tests\TestCase;
+
+class SyslogProcessorTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function device(string $ip = '10.10.0.1', ?string $disabledAt = null): Device
+    {
+        return Device::create([
+            'uuid' => (string) Str::uuid(),
+            'name' => 'Core Router',
+            'platform' => 'Cisco IOS',
+            'ip_address' => $ip,
+            'agent_token_hash' => hash('sha256', Str::random(32)),
+            'disabled_at' => $disabledAt,
+        ]);
+    }
+
+    private function item(string $ip, string $raw, string $protocol = 'udp'): array
+    {
+        return [
+            'ip' => $ip,
+            'protocol' => $protocol,
+            'received_at' => '2026-12-07 10:00:05.250000',
+            'raw' => $raw,
+        ];
+    }
+
+    private function processor(ArrayIngestQueue $queue, bool $acceptUnknown = false, ?LogStore $store = null): SyslogProcessor
+    {
+        return new SyslogProcessor(
+            $queue,
+            new SyslogParser,
+            $store ?? new DatabaseLogStore,
+            new DeviceResolver(0),
+            $acceptUnknown,
+        );
+    }
+
+    public function test_events_from_a_registered_device_are_parsed_stored_and_mark_it_alive(): void
+    {
+        $device = $this->device();
+        $source = Source::create(['device_id' => $device->id, 'name' => 'Syslog', 'type' => 'syslog']);
+        $queue = new ArrayIngestQueue;
+        $queue->push([$this->item('10.10.0.1', '<189>124: *Dec  7 10:00:00.123: %LINK-3-UPDOWN: Interface Gi0/1, changed state to down')]);
+
+        $processed = $this->processor($queue)->processBatch(100);
+
+        $this->assertSame(1, $processed);
+        $event = LogEvent::firstOrFail();
+        $this->assertSame($device->id, $event->device_id);
+        $this->assertSame($source->id, $event->source_id);
+        $this->assertSame(5, $event->severity);
+        $this->assertSame(23, $event->facility);
+        $this->assertSame('rfc3164', $event->format);
+        $this->assertStringContainsString('%LINK-3-UPDOWN', $event->message);
+        $this->assertStringContainsString('<189>124:', $event->raw);
+        $this->assertSame('2026-12-07 10:00:05', $event->received_at->format('Y-m-d H:i:s'));
+        $this->assertNotNull($device->fresh()->last_seen_at);
+        $this->assertNotNull($source->fresh()->last_event_at);
+        $this->assertSame(0, $queue->length());
+        $this->assertSame(1, $queue->stats()['stored']);
+    }
+
+    public function test_events_from_unknown_or_disabled_sources_are_dropped_by_default(): void
+    {
+        $this->device('10.10.0.2', now()->toDateTimeString());
+        $queue = new ArrayIngestQueue;
+        $queue->push([
+            $this->item('203.0.113.9', '<13>Dec  7 10:00:00 stranger app: hello'),
+            $this->item('10.10.0.2', '<13>Dec  7 10:00:00 disabled app: hello'),
+        ]);
+
+        $this->processor($queue)->processBatch(100);
+
+        $this->assertSame(0, LogEvent::count());
+        $this->assertSame(2, $queue->stats()['dropped_unknown_source']);
+    }
+
+    public function test_unknown_sources_can_be_accepted_explicitly(): void
+    {
+        $queue = new ArrayIngestQueue;
+        $queue->push([$this->item('203.0.113.9', '<13>Dec  7 10:00:00 stranger app: hello')]);
+
+        $this->processor($queue, acceptUnknown: true)->processBatch(100);
+
+        $event = LogEvent::firstOrFail();
+        $this->assertNull($event->device_id);
+        $this->assertSame('203.0.113.9', $event->source_ip);
+        $this->assertSame('stranger', $event->hostname);
+    }
+
+    public function test_garbage_input_is_stored_as_a_raw_event_instead_of_failing(): void
+    {
+        $this->device();
+        $queue = new ArrayIngestQueue;
+        $queue->push([$this->item('10.10.0.1', "no priority here \xFF\xFE", 'tcp')]);
+
+        $this->processor($queue)->processBatch(100);
+
+        $event = LogEvent::firstOrFail();
+        $this->assertSame('raw', $event->format);
+        $this->assertSame('tcp', $event->protocol);
+        $this->assertSame(5, $event->severity);
+    }
+
+    public function test_a_failed_insert_returns_the_claimed_messages_to_the_queue(): void
+    {
+        $this->device();
+        $queue = new ArrayIngestQueue;
+        $queue->push([
+            $this->item('10.10.0.1', '<13>Dec  7 10:00:00 host app: one'),
+            $this->item('10.10.0.1', '<13>Dec  7 10:00:00 host app: two'),
+        ]);
+
+        $failing = new class implements LogStore
+        {
+            public function insert(array $rows): void
+            {
+                throw new RuntimeException('database is down');
+            }
+
+            public function search(array $filters, int $perPage): CursorPaginator
+            {
+                throw new RuntimeException('not used');
+            }
+
+            public function prune(DateTimeInterface $before, int $chunkSize = 10000): int
+            {
+                return 0;
+            }
+        };
+
+        try {
+            $this->processor($queue, store: $failing)->processBatch(100);
+            $this->fail('Expected the insert failure to propagate.');
+        } catch (RuntimeException $e) {
+            $this->assertSame('database is down', $e->getMessage());
+        }
+
+        $this->assertSame(2, $queue->length());
+        $this->assertSame(0, LogEvent::count());
+
+        $this->processor($queue)->processBatch(100);
+
+        $this->assertSame(2, LogEvent::count());
+        $this->assertSame(0, $queue->length());
+    }
+
+    public function test_device_resolver_matches_ipv4_mapped_and_compressed_ipv6_addresses(): void
+    {
+        $v4 = $this->device('192.0.2.7');
+        $v6 = $this->device('2001:0db8:0000:0000:0000:0000:0000:0001');
+        $resolver = new DeviceResolver(0);
+
+        $this->assertSame($v4->id, $resolver->resolve('::ffff:192.0.2.7')['device_id']);
+        $this->assertSame($v6->id, $resolver->resolve('2001:db8::1')['device_id']);
+        $this->assertNull($resolver->resolve('192.0.2.8'));
+    }
+}

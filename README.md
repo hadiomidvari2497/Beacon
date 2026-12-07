@@ -13,7 +13,8 @@ Beacon با هدف دریافت مستقیم لاگ از تجهیزات و سا�
 - مدیریت تجهیزات و منابع داده، توکن مستقل Agent و Heartbeat با وضعیت آنلاین/آفلاین اضافه شده است.
 - CI شامل تست PHP، بررسی Composer، تست امنیت وابستگی‌ها، Pint، ShellCheck اسکریپت‌های نصب و تست یکپارچگی با MySQL و Redis است.
 - اسکلت Frontend و تم Beacon (Vue 3، PrimeVue، Tailwind؛ روشن/تاریک و RTL/LTR) در پوشه `frontend/` اضافه شده است؛ صفحات فعلاً با داده نمونه کار می‌کنند ([راهنمای Frontend](frontend/README.md)).
-- Receiver واقعی Syslog، Windows Event Log، پردازش رویداد و موتور ذخیره‌سازی/جست‌وجو هنوز پیاده‌سازی نشده‌اند.
+- Syslog Receiver (UDP/TCP، پورت ۵۱۴)، صف Redis، Worker پردازش و ذخیره رویداد در MySQL و API جست‌وجوی رویدادها (`GET /api/events`) پیاده‌سازی شده‌اند؛ مخزن نهایی لاگ پس از Benchmark انتخاب می‌شود.
+- Windows Event Log، Agent، Log Explorer در رابط وب و موتور نهایی ذخیره‌سازی/جست‌وجو هنوز پیاده‌سازی نشده‌اند.
 
 ## اهداف اصلی
 
@@ -105,7 +106,7 @@ php artisan serve --host=127.0.0.1 --port=8080
 
 Agent با هدر `X-Beacon-Agent-Token` به مسیر `POST /api/devices/{device}/heartbeat` درخواست می‌فرستد. Heartbeat زمان آخرین مشاهده و نسخه Agent را به‌روزرسانی می‌کند. وضعیت تجهیز بر اساس آخرین Heartbeat محاسبه می‌شود: `pending`، `online`، `offline` یا `disabled`. جزئیات و نمونه درخواست در [مستند مدیریت تجهیزات](docs/device-management.md) آمده است.
 
-انواع اولیه Source عبارت‌اند از `syslog`، `windows_event`، `linux_journald`، `file`، `api` و `webhook`. این API فعلاً مدیریت Metadata و پیکربندی را انجام می‌دهد؛ Receiverهای واقعی در مراحل بعدی اضافه می‌شوند. اطلاعات محرمانه را در فیلد config ذخیره نکنید.
+انواع اولیه Source عبارت‌اند از `syslog`، `windows_event`، `linux_journald`، `file`، `api` و `webhook`. Receiver واقعی فعلاً فقط برای Syslog وجود دارد (جزئیات در [دریافت لاگ با Syslog](docs/log-ingestion.md)). اطلاعات محرمانه را در فیلد config ذخیره نکنید.
 
 ## بررسی سلامت
 
@@ -137,7 +138,7 @@ npm run dev
 ## مدیریت سرویس‌ها
 
 ```bash
-sudo systemctl status nginx php8.3-fpm mysql redis-server
+sudo systemctl status nginx php8.3-fpm mysql redis-server beacon-syslog-receiver beacon-syslog-worker
 sudo systemctl restart php8.3-fpm nginx
 sudo ./deploy/update.sh      # به‌روزرسانی از Git
 sudo ./deploy/backup.sh      # پشتیبان دیتابیس
@@ -159,7 +160,7 @@ sudo ./deploy/backup.sh      # پشتیبان دیتابیس
 1. تکمیل Backend Foundation و تست اتصال MySQL/Redis.
 2. احراز هویت، RBAC و مدیریت کاربران.
 3. مدیریت تجهیزات، منابع داده، Agent identity و Heartbeat.
-4. پیاده‌سازی Syslog Receiver و Pipeline پردازش.
+4. پیاده‌سازی Syslog Receiver و Pipeline پردازش (انجام شد؛ ادامه: Parserهای اختصاصی هر برند).
 5. توسعه Windows Agent و مسیرهای منتخب Linux.
 6. انتخاب Log Storage/Search با Benchmark و افزودن Log Explorer.
 7. پیاده‌سازی Licensing ماژولار و مبتنی بر تعداد کاربران.
@@ -170,8 +171,9 @@ sudo ./deploy/backup.sh      # پشتیبان دیتابیس
 - [معماری اولیه و تصمیمات باز](docs/architecture.md)
 - [راهنمای نصب بدون Docker](docs/installation.md)
 - [مدیریت تجهیزات و منابع](docs/device-management.md)
+- [دریافت لاگ با Syslog](docs/log-ingestion.md)
 - [راهنمای Frontend و تم](frontend/README.md)
 
 ## وضعیت Production
 
-این مخزن هنوز محصول آماده Production نیست. دریافت واقعی لاگ، Agent، جست‌وجو، HA، Backup/Restore و مقیاس‌پذیری عملیاتی باید پیاده‌سازی و آزموده شوند.
+این مخزن هنوز محصول آماده Production نیست. Agent، موتور نهایی ذخیره‌سازی و جست‌وجو، TLS، HA، Backup/Restore و مقیاس‌پذیری عملیاتی باید پیاده‌سازی و آزموده شوند.

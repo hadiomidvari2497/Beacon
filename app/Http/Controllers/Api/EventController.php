@@ -1,0 +1,55 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Ingest\Store\LogStore;
+use App\Models\Device;
+use App\Models\LogEvent;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+
+class EventController
+{
+    public function index(Request $request, LogStore $store): JsonResponse
+    {
+        $data = $request->validate([
+            'device' => ['nullable', 'uuid', 'exists:devices,uuid'],
+            'severity_max' => ['nullable', 'integer', 'between:0,7'],
+            'from' => ['nullable', 'date'],
+            'to' => ['nullable', 'date'],
+            'q' => ['nullable', 'string', 'max:200'],
+            'hostname' => ['nullable', 'string', 'max:255'],
+            'source_ip' => ['nullable', 'ip'],
+            'per_page' => ['nullable', 'integer', 'between:1,200'],
+        ]);
+
+        $filters = [
+            'device_id' => isset($data['device'])
+                ? Device::query()->where('uuid', $data['device'])->value('id')
+                : null,
+            'severity_max' => isset($data['severity_max']) ? (int) $data['severity_max'] : null,
+            'from' => isset($data['from']) ? Carbon::parse($data['from'])->utc() : null,
+            'to' => isset($data['to']) ? Carbon::parse($data['to'])->utc() : null,
+            'q' => $data['q'] ?? null,
+            'hostname' => $data['hostname'] ?? null,
+            'source_ip' => $data['source_ip'] ?? null,
+        ];
+
+        $page = $store->search($filters, (int) ($data['per_page'] ?? 50));
+
+        return response()->json([
+            'data' => collect($page->items())->map(fn (LogEvent $event) => $event->toApi())->all(),
+            'meta' => [
+                'per_page' => $page->perPage(),
+                'next_cursor' => $page->nextCursor()?->encode(),
+                'prev_cursor' => $page->previousCursor()?->encode(),
+            ],
+        ]);
+    }
+
+    public function show(LogEvent $event): JsonResponse
+    {
+        return response()->json(['data' => $event->load('device:id,uuid,name')->toApi(withRaw: true)]);
+    }
+}

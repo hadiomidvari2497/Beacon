@@ -107,6 +107,10 @@ nginx -t
 systemctl reload nginx
 systemctl restart "php${PHP_VERSION}-fpm"
 
+log "Installing syslog receiver and worker"
+install_services
+check_services
+
 save_deploy_conf
 
 log "Health check"
@@ -136,6 +140,7 @@ cat <<DONE
 Beacon is installed.
   Web console : http://<server-ip>$([ "$BEACON_PORT" = "80" ] || printf ':%s' "$BEACON_PORT")/
   API health  : http://<server-ip>/api/health
+  Syslog      : UDP/TCP 514 on this server (register each device with its IP first)
   Update      : sudo ./deploy/update.sh
   Create user : cd ${APP_DIR} && sudo -u www-data php artisan beacon:user-create "Name" email --role=admin
 DONE

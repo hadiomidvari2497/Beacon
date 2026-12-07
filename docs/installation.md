@@ -26,7 +26,8 @@ sudo BEACON_MIRRORS=ir ./deploy/install.sh
 4. وابستگی‌های PHP را با Composer نصب، دیتابیس را Migrate و Seed و Cache برنامه را می‌سازد.
 5. در صورت نبود Node.js ≥ 22.12، آن را در `/opt/node` نصب می‌کند و رابط وب را Build می‌کند (`frontend/dist`).
 6. سایت Nginx را در `/etc/nginx/sites-enabled/beacon` تنظیم می‌کند (سایت پیش‌فرض Nginx حذف می‌شود). `/` رابط وب و `/api` برنامه Laravel است.
-7. سلامت سرویس‌ها را بررسی می‌کند و در صورت تعاملی بودن ترمینال، ساخت کاربر مدیر را پیشنهاد می‌دهد.
+7. سرویس‌های `beacon-syslog-receiver` و `beacon-syslog-worker` (دریافت و ذخیره Syslog) و Scheduler (cron) را نصب و فعال می‌کند.
+8. سلامت سرویس‌ها را بررسی می‌کند و در صورت تعاملی بودن ترمینال، ساخت کاربر مدیر را پیشنهاد می‌دهد.
 
 همه سرویس‌ها با `systemctl enable` فعال می‌شوند و بعد از ریبوت خودکار بالا می‌آیند.
 
@@ -48,7 +49,7 @@ sudo BEACON_MIRRORS=ir ./deploy/install.sh
 
 ```bash
 # وضعیت سرویس‌ها
-systemctl status nginx php8.3-fpm mysql redis-server
+systemctl status nginx php8.3-fpm mysql redis-server beacon-syslog-receiver beacon-syslog-worker
 
 # سلامت API
 curl http://127.0.0.1/api/health/dependencies
@@ -58,7 +59,7 @@ cd /opt/beacon
 sudo -u www-data php artisan beacon:user-create "Beacon Admin" admin@example.com --role=admin
 ```
 
-اگر فایروال `ufw` فعال است: `sudo ufw allow 80/tcp`. MySQL و Redis فقط روی `127.0.0.1` گوش می‌دهند و نباید به بیرون باز شوند. فعلاً HTTPS تنظیم نمی‌شود؛ تا پیش از افزودن TLS، دسترسی را به شبکه داخلی یا VPN محدود کنید.
+اگر فایروال `ufw` فعال است: `sudo ufw allow 80/tcp`. برای دریافت Syslog، پورت ۵۱۴ (UDP/TCP) را فقط برای IP تجهیزات باز کنید (جزئیات: [دریافت لاگ با Syslog](log-ingestion.md)). MySQL و Redis فقط روی `127.0.0.1` گوش می‌دهند و نباید به بیرون باز شوند. فعلاً HTTPS تنظیم نمی‌شود؛ تا پیش از افزودن TLS، دسترسی را به شبکه داخلی یا VPN محدود کنید.
 
 ## به‌روزرسانی
 
@@ -104,4 +105,5 @@ gunzip -c /var/backups/beacon/beacon-YYYY-MM-DD-HHMM.sql.gz | sudo mysql beacon
 | `500` از API | `tail /opt/beacon/storage/logs/*.log` (مجوز `storage` باید برای `www-data` باشد: `sudo ./deploy/install.sh` دوباره اجرا شود) |
 | `composer install` با `404` شکست می‌خورد | Mirror بعضی فایل‌ها را بار اول Cache می‌کند؛ اسکریپت تا ۵ بار تلاش می‌کند. در صورت ادامه، دوباره اجرا کنید |
 | دانلود Node.js شکست می‌خورد | `NODE_BASE_URL` را تنظیم کنید، خودتان Node ≥ 22.12 نصب کنید، یا با `SKIP_FRONTEND=1` فقط API را نصب کنید |
+| پورت ۵۱۴ در دسترس نیست | `systemctl status beacon-syslog-receiver` و `journalctl -u beacon-syslog-receiver -n 30` |
 | خطای اتصال به MySQL | رمز `DB_PASSWORD` در `.env` را با کاربر MySQL بررسی کنید؛ اجرای دوباره `install.sh` آن را همگام می‌کند |

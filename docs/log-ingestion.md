@@ -1,0 +1,125 @@
+# دریافت لاگ با Syslog
+
+Beacon لاگ را مستقیم از تجهیزات روی UDP و TCP (پورت پیش‌فرض ۵۱۴) دریافت می‌کند.
+
+```text
+تجهیز  --syslog-->  beacon-syslog-receiver  --Redis-->  beacon-syslog-worker  -->  MySQL (log_events)  -->  GET /api/events
+```
+
+- **Receiver** (`beacon:syslog-receive`): فقط سوکت‌ها را می‌خواند و پیام خام را در صف Redis می‌گذارد. به دیتابیس وصل نمی‌شود، پس سریع می‌ماند.
+- **Worker** (`beacon:syslog-process`): پیام را Parse می‌کند، فرستنده را با IP به Device وصل می‌کند و در MySQL ذخیره می‌کند. پیام‌ها تا ذخیره موفق در صف می‌مانند؛ اگر دیتابیس قطع شود یا Worker بیفتد، پیامی گم نمی‌شود.
+- هر دو سرویس systemd هستند و `deploy/install.sh` آن‌ها را نصب و فعال می‌کند.
+
+## پیش از ارسال لاگ: تجهیز را ثبت کنید
+
+به‌طور پیش‌فرض فقط لاگ تجهیزی ذخیره می‌شود که با **همان IP فرستنده** ثبت شده و غیرفعال نیست؛ بقیه حذف می‌شوند (و در لاگ Worker با IP ثبت می‌شوند).
+
+```bash
+curl -X POST http://SERVER/api/devices -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"name":"Core Router 01","platform":"Cisco IOS","hostname":"rtr-core-01","ip_address":"10.10.0.1"}'
+```
+
+اگر دستگاه پشت NAT است، IP که Beacon می‌بیند را ثبت کنید. برای پذیرفتن همه فرستنده‌ها (فقط شبکه‌ی مطمئن): `BEACON_INGEST_ACCEPT_UNKNOWN=true` را در `.env` بگذارید و سرویس‌ها را Restart کنید.
+
+لاگ‌های دریافتی، `last_seen_at` تجهیز را هم به‌روز می‌کنند؛ پس تجهیز Syslog بدون Agent هم با رسیدن لاگ `online` می‌شود.
+
+## تنظیم فرستنده‌ها
+
+دستورهای زیر نمونه‌ی رایج هستند؛ با نسخه‌ی سیستم‌عامل تجهیز خود تطبیق دهید. به‌جای `BEACON_IP` آدرس سرور Beacon را بگذارید.
+
+**Cisco IOS**
+
+```text
+service timestamps log datetime msec
+logging host BEACON_IP transport udp port 514
+logging trap informational
+```
+
+**MikroTik RouterOS**
+
+```text
+/system logging action add name=beacon target=remote remote=BEACON_IP remote-port=514 bsd-syslog=yes
+/system logging add topics=info action=beacon
+/system logging add topics=warning action=beacon
+/system logging add topics=error action=beacon
+```
+
+**Linux (rsyslog)** — فایل `/etc/rsyslog.d/90-beacon.conf`:
+
+```text
+*.* @BEACON_IP:514
+```
+
+(برای TCP به‌جای `@` از `@@` استفاده کنید) و سپس `sudo systemctl restart rsyslog`.
+
+فایروال سرور Beacon را فقط برای IP تجهیزات باز کنید:
+
+```bash
+sudo ufw allow from 10.10.0.1 to any port 514 proto udp
+sudo ufw allow from 10.10.0.1 to any port 514 proto tcp
+```
+
+## بررسی کارکرد
+
+```bash
+systemctl status beacon-syslog-receiver beacon-syslog-worker
+sudo ss -lunp | grep ':514'
+
+# وضعیت خط لوله (admin/operator)
+curl -s http://SERVER/api/ingest/status -H "Authorization: Bearer $TOKEN"
+
+# آخرین رویدادهای مهم (هشدار و شدیدتر)
+curl -s "http://SERVER/api/events?severity_max=4&per_page=20" -H "Authorization: Bearer $TOKEN"
+```
+
+تست بدون تجهیز واقعی (ابتدا تجهیزی با `ip_address` برابر `127.0.0.1` ثبت کنید):
+
+```bash
+logger -n 127.0.0.1 -P 514 -d "beacon test message"
+```
+
+## API رویدادها
+
+`GET /api/events` برای همه‌ی نقش‌ها (admin، operator، viewer) و جدیدترین رویداد در ابتدا:
+
+| پارامتر | توضیح |
+|---|---|
+| `device` | UUID تجهیز |
+| `severity_max` | ۰ تا ۷؛ مثلاً `4` یعنی «هشدار و شدیدتر» (۰ شدیدترین است) |
+| `from`، `to` | بازه‌ی زمان دریافت (ISO 8601) |
+| `q` | جست‌وجوی متن در پیام (حداکثر ۲۰۰ کاراکتر) |
+| `hostname`، `source_ip` | فیلتر دقیق |
+| `per_page`، `cursor` | صفحه‌بندی با Cursor؛ مقدار `meta.next_cursor` را به‌عنوان `cursor` بفرستید |
+
+`GET /api/events/{id}` پیام خام (`raw`) را هم برمی‌گرداند.
+
+## تنظیمات (`.env`)
+
+| متغیر | پیش‌فرض | توضیح |
+|---|---|---|
+| `BEACON_SYSLOG_UDP_PORT` / `BEACON_SYSLOG_TCP_PORT` | `514` | `0` همان پروتکل را غیرفعال می‌کند |
+| `BEACON_SYSLOG_HOST` | `0.0.0.0` | آدرس Listen |
+| `BEACON_SYSLOG_TIMEZONE` | `UTC` | منطقه‌ی زمانی برای زمان‌های BSD که خودشان Zone ندارند (مثلاً `Asia/Tehran`) |
+| `BEACON_INGEST_ACCEPT_UNKNOWN` | `false` | پذیرش فرستنده‌های ثبت‌نشده |
+| `BEACON_INGEST_MAX_QUEUE` | `500000` | با پر شدن صف، پیام‌های جدید رد (و شمارش) می‌شوند |
+| `BEACON_LOG_RETENTION_DAYS` | `30` | نگهداری رویداد؛ `0` یعنی حذف نشود. حذف خودکار هر شب انجام می‌شود |
+
+پس از تغییر `.env`: `sudo -u www-data php artisan optimize && sudo systemctl restart beacon-syslog-receiver beacon-syslog-worker`.
+
+## نکات و محدودیت‌ها
+
+- **UDP تحویل قطعی ندارد.** اگر تجهیز از TCP پشتیبانی می‌کند و گم نشدن پیام مهم است، از TCP استفاده کنید. TCP هم قالب «newline» و هم «octet-counting» را می‌فهمد.
+- **زمان رویداد:** `received_at` زمان دریافت (UTC) است و مرجع مرتب‌سازی. `occurred_at` زمانی است که تجهیز در پیام نوشته؛ اگر تجهیز ساعت محلی می‌فرستد `BEACON_SYSLOG_TIMEZONE` را درست بگذارید.
+- **ذخیره‌سازی موقت:** رویدادها فعلاً در MySQL هستند تا انتخاب نهایی موتور ذخیره‌سازی (Benchmark) انجام شود. جست‌وجوی `q` با `LIKE` است و روی میلیون‌ها رویداد کند می‌شود؛ بازه‌ی زمانی و `severity_max` را همراه آن بدهید.
+- **ظرفیت:** Parser روی یک هسته چند ده‌هزار پیام در ثانیه را پردازش می‌کند؛ گلوگاه واقعی نوشتن در MySQL است. ظرفیت واقعی را با لاگ خودتان اندازه بگیرید و روی دیسک ۷۰ گیگ حجم ذخیره را با `BEACON_LOG_RETENTION_DAYS` کنترل کنید.
+- پیام‌ها تا ۸۱۹۲ بایت ذخیره می‌شوند؛ بیشتر از آن بریده می‌شود.
+- اگر تجهیزی را حذف کنید، رویدادهای قبلی آن می‌مانند (بدون نام تجهیز) تا طبق Retention پاک شوند.
+
+## عیب‌یابی
+
+| مشکل | راه‌حل |
+|---|---|
+| پورت ۵۱۴ باز نمی‌شود | `journalctl -u beacon-syslog-receiver -n 30`؛ احتمالاً سرویس دیگری (مثل rsyslog با `imudp`) پورت را گرفته است: `sudo ss -lunp \| grep :514` |
+| لاگ می‌رسد ولی ذخیره نمی‌شود | `curl .../api/ingest/status`: اگر `dropped_unknown_source` بالا می‌رود، تجهیز با همان IP ثبت نشده است |
+| `queue_length` مدام زیاد می‌شود | `systemctl status beacon-syslog-worker` و `journalctl -u beacon-syslog-worker`؛ معمولاً دیتابیس در دسترس نیست |
+| `dropped_backpressure` بالا می‌رود | Worker از ورودی عقب مانده؛ منابع سرور یا حجم لاگ را بررسی کنید |

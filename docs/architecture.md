@@ -109,7 +109,11 @@ Beacon بدون Docker و به‌صورت سرویس‌های systemd روی Ubu
 - **MySQL:** پایگاه داده مدیریتی؛ فقط روی `127.0.0.1` در دسترس است.
 - **Redis:** صف/Cache اولیه با رمز عبور؛ فقط روی `127.0.0.1` در دسترس است.
 
-Receiverها و Workerها هنوز به مخزن اضافه نشده‌اند؛ هنگام افزودن، به‌صورت سرویس systemd مجزا تعریف می‌شوند.
+- **beacon-syslog-receiver:** دریافت Syslog روی UDP/TCP 514 و گذاشتن پیام خام در صف Redis (بدون اتصال به دیتابیس).
+- **beacon-syslog-worker:** Parse، نسبت‌دادن به Device با IP فرستنده، ذخیره در MySQL (`log_events`) و Acknowledge. پیام تا ذخیره موفق در لیست Processing باقی می‌ماند.
+- **Scheduler (cron):** حذف رویدادهای قدیمی‌تر از Retention (`beacon:logs-prune`).
+
+جزئیات در [دریافت لاگ با Syslog](log-ingestion.md). Receiverهای دیگر (Windows Agent و ...) هنگام افزودن، به‌صورت سرویس systemd مجزا تعریف می‌شوند.
 
 ## ۷. هویت و کنترل دسترسی
 
@@ -125,13 +129,13 @@ Receiverها و Workerها هنوز به مخزن اضافه نشده‌اند؛
 - Agent از توکن مستقل دستگاه در هدر `X-Beacon-Agent-Token` استفاده می‌کند؛ مقدار هش‌شده توکن در MySQL نگهداری می‌شود.
 - چرخش توکن، توکن قبلی را فوراً باطل می‌کند. Device غیرفعال‌شده اجازه Heartbeat ندارد.
 - وضعیت Device از زمان آخرین Heartbeat مشتق می‌شود: pending، online (در پنج دقیقه اخیر)، offline یا disabled.
-- Heartbeat فعلاً اطلاعات سلامت و نسخه Agent را ثبت می‌کند؛ این endpoint هنوز Receiver ارسال رویداد نیست.
+- Heartbeat اطلاعات سلامت و نسخه Agent را ثبت می‌کند؛ این endpoint Receiver رویداد نیست. تجهیزات Syslog (بدون Agent) با رسیدن لاگ، `last_seen_at` را به‌روز می‌کنند.
 - Sourceها فعلاً Metadata و پیکربندی را مدیریت می‌کنند. Receiverهای واقعی و اعتبارسنجی جزئیات config در مراحل بعدی توسعه می‌یابند.
 - فیلد config نباید محل ذخیره رمز عبور یا کلید خصوصی باشد.
 
 ## ۹. تصمیمات باز و الزامات طراحی
 
-1. **موتور Log Storage/Search:** با داده نمونه و Queryهای واقعی Benchmark شود؛ معیارها شامل ingest throughput، latency، query latency، retention، compression، منابع، backup/restore و مجوز تجاری است.
+1. **موتور Log Storage/Search:** (فعلاً MySQL به‌عنوان ذخیره‌ساز موقت پشت رابط `LogStore` استفاده می‌شود.) با داده نمونه و Queryهای واقعی Benchmark شود؛ معیارها شامل ingest throughput، latency، query latency، retention، compression، منابع، backup/restore و مجوز تجاری است.
 2. **Queue:** Redis برای شروع زیرساختی فراهم شده، اما انتخاب نهایی فناوری صف باید با نیاز durability، throughput و backpressure سنجیده شود.
 3. **Agent ویندوز:** زبان، روش نصب و به‌روزرسانی، کانال‌های Event Log و سیاست buffer باید در سند مستقل مشخص شوند.
 4. **Linux:** تصمیم میان Syslog/Journald و Agent بر اساس دامنه MVP.
@@ -151,7 +155,7 @@ Receiverها و Workerها هنوز به مخزن اضافه نشده‌اند؛
 
 ## ۱۱. مسیر توسعه زیرساخت
 
-1. افزودن سرویس‌های systemd برای Worker صف و Receiverها پس از ایجاد کد آن‌ها.
+1. (انجام شد) سرویس‌های systemd برای Syslog Receiver و Worker؛ افزودن سرویس‌های مشابه برای Receiverهای بعدی.
 2. افزودن Migration و Health Check برای API و Workerها.
 3. انتخاب و افزودن Log Storage پس از Benchmark.
 4. افزودن TLS (گواهی و HTTPS) برای استقرار هدف.
