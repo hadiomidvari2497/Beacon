@@ -1,9 +1,9 @@
 <?php
 
-namespace Tests\\Unit;
+namespace Tests\Unit;
 
-use App\\Logs\\LogExplainer;
-use PHPUnit\\Framework\\TestCase;
+use App\Logs\LogExplainer;
+use PHPUnit\Framework\TestCase;
 
 class LogExplainerTest extends TestCase
 {
