@@ -156,6 +156,7 @@ jobs:
         run: php artisan migrate --seed --force
       - name: Syslog ingestion end-to-end
         shell: bash
+        timeout-minutes: 3
         env:
           BEACON_INGEST_ACCEPT_UNKNOWN: "true"
         run: |
@@ -169,9 +170,10 @@ jobs:
           exec 3>&-
           sleep 2
           kill -TERM "$receiver"
-          wait "$receiver" || true
+          for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$receiver" 2>/dev/null || break; sleep 1; done
+          kill -KILL "$receiver" 2>/dev/null || true
           cat /tmp/receiver.log
-          php artisan beacon:syslog-process --once
+          timeout 60 php artisan beacon:syslog-process --once
           php <<'PHP'
           <?php
           $pdo = new PDO('mysql:host=127.0.0.1;dbname=beacon', 'beacon', 'ci-mysql-password');
