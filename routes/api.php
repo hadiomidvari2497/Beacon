@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\AgentDownloadController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\DeviceController;
 use App\Http\Controllers\Api\EventController;
