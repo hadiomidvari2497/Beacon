@@ -53,6 +53,20 @@ class EventApiTest extends TestCase
             ->assertJsonMissingPath('data.0.raw');
     }
 
+    public function test_event_api_includes_a_plain_language_explanation_without_changing_the_message(): void
+    {
+        $message = '%LINK-3-UPDOWN: Interface Gi0/1, changed state to down';
+        $event = $this->event(['message' => $message, 'severity' => 3]);
+
+        $this->withToken($this->tokenFor('viewer'))
+            ->getJson('/api/events/'.$event->id)
+            ->assertOk()
+            ->assertJsonPath('data.message', $message)
+            ->assertJsonPath('data.explanation.matched', true)
+            ->assertJsonPath('data.explanation.category', 'network')
+            ->assertJsonPath('data.explanation.summary', 'اتصال یک رابط شبکه قطع شده است.');
+    }
+
     public function test_events_can_be_filtered(): void
     {
         $device = Device::create([
