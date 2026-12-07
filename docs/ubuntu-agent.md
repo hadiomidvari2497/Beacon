@@ -64,7 +64,39 @@ The Agent sends a heartbeat every 60 seconds and retries failed requests after
 15 seconds. Beacon should show the device online after the first successful
 heartbeat.
 
-## 4. Remove
+## 4. Configure Syslog forwarding on CentOS
+
+The Agent sends heartbeats only. To forward system and authentication logs,
+install and configure rsyslog separately. Replace BEACON_SERVER_IP with the
+Beacon server's reachable IP address:
+
+```bash
+yum install -y rsyslog
+cat > /etc/rsyslog.d/60-beacon.conf <<'EOF'
+*.info @BEACON_SERVER_IP:514
+EOF
+rsyslogd -N1
+```
+
+On systemd releases:
+
+```bash
+systemctl enable rsyslog
+systemctl restart rsyslog
+```
+
+On legacy SysVinit releases:
+
+```bash
+chkconfig rsyslog on
+service rsyslog restart
+```
+
+This forwards Info and more severe messages over UDP. Keep local logging enabled.
+Make sure outbound UDP/514 is allowed and register the host's actual source IP
+as a Syslog source in Beacon.
+
+## 5. Remove
 
 From the directory containing the scripts:
 
