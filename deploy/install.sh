@@ -86,7 +86,17 @@ systemctl restart redis-server
 log "Verifying Redis persistence settings"
 redis_ready=0
 for _ in $(seq 1 15); do
-    if redis-cli -h 127.0.0.1 -a "$REDIS_PASS" --no-auth-warning ping 2>/dev/null | grep -q '^PONG
+    if redis-cli -h 127.0.0.1 -a "$REDIS_PASS" --no-auth-warning ping 2>/dev/null | grep -q PONG; then
+        redis_ready=1
+        break
+    fi
+    sleep 2
+done
+[ "$redis_ready" -eq 1 ] || die "Redis did not become ready after configuration."
+redis_aof="$(redis-cli -h 127.0.0.1 -a "$REDIS_PASS" --no-auth-warning --raw CONFIG GET appendonly | tail -n1)"
+redis_fsync="$(redis-cli -h 127.0.0.1 -a "$REDIS_PASS" --no-auth-warning --raw CONFIG GET appendfsync | tail -n1)"
+[ "$redis_aof" = "yes" ] || die "Redis appendonly is not enabled (reported: $redis_aof)."
+[ "$redis_fsync" = "everysec" ] || die "Redis appendfsync is not everysec (reported: $redis_fsync)."
 
 log "Installing PHP dependencies"
 composer_install
