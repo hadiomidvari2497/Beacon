@@ -3,9 +3,9 @@ set -Eeuo pipefail
 SERVICE_NAME="beacon-agent"
 CONFIG_FILE="/etc/beacon-agent.conf"
 AGENT_DIR="/opt/beacon-agent"
-SCRIPT_DIR="$(cd -- "$(dirname -- "\${BASH_SOURCE[0]}")" && pwd)"
-AGENT_SOURCE="\${SCRIPT_DIR}/beacon-agent.sh"
-INIT_SCRIPT="/etc/init.d/\${SERVICE_NAME}"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+AGENT_SOURCE="${SCRIPT_DIR}/beacon-agent.sh"
+INIT_SCRIPT="/etc/init.d/${SERVICE_NAME}"
 
 usage() {
   echo "Usage: sudo bash install.sh --url https://BEACON_HOST --device-id ID --token TOKEN"
@@ -13,9 +13,9 @@ usage() {
 BEACON_URL=""; DEVICE_ID=""; AGENT_TOKEN=""
 while (($#)); do
   case "$1" in
-    --url) BEACON_URL="\${2:?Missing --url}"; shift 2 ;;
-    --device-id) DEVICE_ID="\${2:?Missing --device-id}"; shift 2 ;;
-    --token) AGENT_TOKEN="\${2:?Missing --token}"; shift 2 ;;
+    --url) BEACON_URL="${2:?Missing --url}"; shift 2 ;;
+    --device-id) DEVICE_ID="${2:?Missing --device-id}"; shift 2 ;;
+    --token) AGENT_TOKEN="${2:?Missing --token}"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
   esac
@@ -26,13 +26,13 @@ OS_ID=""
 if [[ -r /etc/os-release ]]; then
   # shellcheck source=/dev/null
   . /etc/os-release
-  OS_ID="\${ID:-}"
+  OS_ID="${ID:-}"
 elif [[ -r /etc/centos-release ]]; then
   OS_ID="centos"
 fi
 case "$OS_ID" in
   ubuntu|centos|rhel|rocky|almalinux|ol) ;;
-  *) echo "Unsupported distribution: \${PRETTY_NAME:-\${OS_ID:-unknown}}" >&2; exit 1 ;;
+  *) echo "Unsupported distribution: ${PRETTY_NAME:-${OS_ID:-unknown}}" >&2; exit 1 ;;
 esac
 [[ $BEACON_URL =~ ^https?://[^[:space:]]+$ ]] || { echo "Invalid --url." >&2; exit 2; }
 [[ $DEVICE_ID =~ ^[0-9]+$ ]] || { echo "--device-id must be numeric." >&2; exit 2; }
@@ -60,7 +60,7 @@ NOLOGIN="/sbin/nologin"
 install -d -m 0755 "$AGENT_DIR"
 install -m 0755 "$AGENT_SOURCE" "$AGENT_DIR/beacon-agent.sh"
 {
-  printf 'BEACON_URL=%q\n' "\${BEACON_URL%/}"
+  printf 'BEACON_URL=%q\n' "${BEACON_URL%/}"
   printf 'DEVICE_ID=%q\n' "$DEVICE_ID"
   printf 'AGENT_TOKEN=%q\n' "$AGENT_TOKEN"
 } > "$CONFIG_FILE"
@@ -71,14 +71,14 @@ chown root:beacon-agent "$CONFIG_FILE"
 chmod 0640 "$CONFIG_FILE"
 
 if command -v systemctl >/dev/null 2>&1 && [[ -d /run/systemd/system ]]; then
-  cat > "/etc/systemd/system/\${SERVICE_NAME}.service" <<EOF
+  cat > "/etc/systemd/system/${SERVICE_NAME}.service" <<EOF
 [Unit]
 Description=Beacon Monitoring Agent
 Wants=network-online.target
 After=network-online.target
 [Service]
 Type=simple
-ExecStart=\${AGENT_DIR}/beacon-agent.sh
+ExecStart=${AGENT_DIR}/beacon-agent.sh
 Restart=always
 RestartSec=10
 User=beacon-agent
