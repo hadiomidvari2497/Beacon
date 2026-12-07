@@ -35,8 +35,10 @@ Route::middleware('auth.api')->group(function (): void {
     Route::middleware('role:admin,operator')->group(function (): void {
         Route::get('/ingest/status', IngestStatusController::class)->name('api.ingest.status');
         Route::apiResource('devices', DeviceController::class);
-        Route::post('/devices/{device}/ssh/test', [RemoteAgentInstallationController::class, 'test'])\n            ->name('api.devices.ssh.test');
-        Route::post('/devices/{device}/ssh/install', [RemoteAgentInstallationController::class, 'install'])\n            ->name('api.devices.ssh.install');
+        Route::post('/devices/{device}/ssh/test', [RemoteAgentInstallationController::class, 'test'])
+            ->name('api.devices.ssh.test');
+        Route::post('/devices/{device}/ssh/install', [RemoteAgentInstallationController::class, 'install'])
+            ->name('api.devices.ssh.install');
         Route::post('/devices/{device}/token/rotate', [DeviceController::class, 'rotateToken'])
             ->name('api.devices.token.rotate');
         Route::apiResource('devices.sources', SourceController::class)
