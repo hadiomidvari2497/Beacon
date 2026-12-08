@@ -315,8 +315,7 @@ const fields = computed(() => {
                 <span class="log-text block truncate">{{ event.app_name || '—' }}</span>
               </td>
               <td class="mono px-2 py-2 align-top text-[0.8125rem]">
-                <span v-if="event.explanation" class="block line-clamp-2 break-words text-sm font-medium text-(--app-text)">{{ event.explanation.summary }}</span>
-                <span class="log-text mt-0.5 block line-clamp-2 break-words text-xs text-(--app-muted)">{{ event.message }}</span>
+                <span class="log-text block line-clamp-2 break-words">{{ event.message }}</span>
               </td>
             </tr>
           </tbody>
