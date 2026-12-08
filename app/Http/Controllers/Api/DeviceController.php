@@ -57,6 +57,7 @@ class DeviceController
             'availability_method' => ['sometimes', 'required', 'in:agent,icmp'],
             'metadata' => ['sometimes', 'nullable', 'array'],
             'disabled' => ['sometimes', 'boolean'],
+            'approved' => ['sometimes', 'boolean', 'accepted'],
         ]);
 
         $availabilityMethod = $data['availability_method'] ?? $device->availability_method;
@@ -70,6 +71,11 @@ class DeviceController
         if (array_key_exists('disabled', $data)) {
             $device->disabled_at = $data['disabled'] ? ($device->disabled_at ?? now()) : null;
             unset($data['disabled']);
+        }
+
+        if (array_key_exists('approved', $data)) {
+            $device->enrollment_status = 'approved';
+            unset($data['approved']);
         }
 
         $device->fill($data)->save();
@@ -114,6 +120,7 @@ class DeviceController
         return response()->json([
             'status' => 'ok',
             'device_uuid' => $device->uuid,
+            'enrollment_status' => $device->enrollment_status,
             'last_seen_at' => $device->last_seen_at,
         ]);
     }

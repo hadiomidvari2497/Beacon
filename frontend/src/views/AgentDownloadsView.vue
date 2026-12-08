@@ -91,9 +91,16 @@ async function copyCommand() {
         <span class="rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300">{{ t('agents.ready') }}</span>
       </div>
       <div class="flex flex-wrap gap-2">
-        <Button :label="t('agents.windows.downloadInstaller')" icon="pi pi-download" :loading="downloading === 'install-windows.ps1'" :disabled="!!downloading" @click="download('install-windows.ps1')" />
-        <Button :label="t('agents.windows.downloadAgent')" icon="pi pi-download" severity="secondary" outlined :loading="downloading === 'beacon-agent.ps1'" :disabled="!!downloading" @click="download('beacon-agent.ps1')" />
-        <Button :label="t('agents.windows.downloadUninstaller')" icon="pi pi-download" severity="secondary" outlined :loading="downloading === 'uninstall-windows.ps1'" :disabled="!!downloading" @click="download('uninstall-windows.ps1')" />
+        <Button :label="t('agents.windows.downloadInstaller')" icon="pi pi-download" :loading="downloading === 'BeaconAgentSetup.exe'" :disabled="!!downloading" @click="download('BeaconAgentSetup.exe')" />
+      </div>
+      <ol class="list-inside list-decimal space-y-2 text-sm text-(--app-muted)">
+        <li>{{ t('agents.windows.step1') }}</li>
+        <li>{{ t('agents.windows.step2') }}</li>
+        <li>{{ t('agents.windows.step3') }}</li>
+      </ol>
+      <div class="rounded-lg border border-(--app-border) bg-(--app-panel) p-3">
+        <p class="mb-2 text-xs font-semibold">{{ t('agents.windows.silentTitle') }}</p>
+        <code dir="ltr" class="block overflow-x-auto whitespace-nowrap text-xs">BeaconAgentSetup.exe /S /SERVER=beacon.example.com</code>
       </div>
       <p class="text-xs text-(--app-muted)">{{ t('agents.windows.installNote') }}</p>
     </section>

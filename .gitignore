@@ -29,3 +29,7 @@ coverage/
 # Local container data / backups
 data/
 backups/
+
+# Windows agent: vendored Go dependencies and the prebuilt installer are tracked on purpose
+!agent/windows/go/vendor/
+!agent/windows/dist/

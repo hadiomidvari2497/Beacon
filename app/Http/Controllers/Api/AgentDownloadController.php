@@ -13,9 +13,7 @@ class AgentDownloadController
             'install.sh' => 'agent/linux/install.sh',
             'beacon-agent.sh' => 'agent/linux/beacon-agent.sh',
             'uninstall.sh' => 'agent/linux/uninstall.sh',
-            'beacon-agent.ps1' => 'agent/windows/beacon-agent.ps1',
-            'install-windows.ps1' => 'agent/windows/install-windows.ps1',
-            'uninstall-windows.ps1' => 'agent/windows/uninstall-windows.ps1',
+            'BeaconAgentSetup.exe' => 'agent/windows/dist/BeaconAgentSetup.exe',
         ];
 
         if (! isset($downloads[$file])) {
@@ -28,9 +26,14 @@ class AgentDownloadController
             throw new NotFoundHttpException;
         }
 
-        $prefix = str_ends_with($file, '.ps1') ? 'beacon-windows-' : 'beacon-linux-';
+        if (str_ends_with($file, '.exe')) {
+            return response()->download($path, $file, [
+                'Content-Type' => 'application/vnd.microsoft.portable-executable',
+                'X-Content-Type-Options' => 'nosniff',
+            ]);
+        }
 
-        return response()->download($path, $prefix.$file, [
+        return response()->download($path, 'beacon-linux-'.$file, [
             'Content-Type' => 'text/plain; charset=utf-8',
             'X-Content-Type-Options' => 'nosniff',
         ]);

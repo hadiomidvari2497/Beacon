@@ -12,6 +12,12 @@ return [
         'timezone' => env('BEACON_SYSLOG_TIMEZONE', 'UTC'),
     ],
 
+    'enrollment' => [
+        // Agents may register themselves; they stay pending until approved in the panel.
+        'enabled' => (bool) env('BEACON_AGENT_ENROLLMENT', true),
+        'max_pending' => (int) env('BEACON_AGENT_MAX_PENDING', 50),
+    ],
+
     'ingest' => [
         'queue_key' => 'beacon:ingest:syslog',
         'processing_key' => 'beacon:ingest:syslog:processing',

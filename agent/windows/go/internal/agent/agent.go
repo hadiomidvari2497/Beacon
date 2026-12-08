@@ -1,0 +1,201 @@
+// Package agent runs the collect → spool → upload pipeline.
+package agent
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"beaconagent/internal/model"
+	"beaconagent/internal/spool"
+	"beaconagent/internal/transport"
+)
+
+// Collector produces events until ctx is cancelled.
+type Collector func(ctx context.Context, sink model.Sink)
+
+// Options configures the pipeline.
+type Options struct {
+	Client      *transport.Client
+	DeviceID    int64
+	Spool       *spool.Spool
+	Logf        func(format string, args ...any)
+	BatchSize   int
+	Heartbeat   time.Duration
+	PendingWait time.Duration
+	Collectors  []Collector
+}
+
+// Agent moves events from collectors to the server.
+type Agent struct {
+	o       Options
+	queue   chan model.Event
+	dropped atomic.Int64
+	wg      sync.WaitGroup
+}
+
+// New builds an agent with sensible defaults.
+func New(o Options) *Agent {
+	if o.BatchSize == 0 {
+		o.BatchSize = 200
+	}
+	if o.Heartbeat == 0 {
+		o.Heartbeat = time.Minute
+	}
+	if o.PendingWait == 0 {
+		o.PendingWait = 20 * time.Second
+	}
+	if o.Logf == nil {
+		o.Logf = log.Printf
+	}
+	return &Agent{o: o, queue: make(chan model.Event, 20000)}
+}
+
+// Sink is what collectors call. It never blocks: if the in-memory buffer is full the event is
+// counted as dropped and reported later, so a slow disk cannot stall the whole machine.
+func (a *Agent) Sink(e model.Event) {
+	if e.OccurredAt.IsZero() {
+		e.OccurredAt = time.Now().UTC()
+	}
+	select {
+	case a.queue <- e:
+	default:
+		a.dropped.Add(1)
+	}
+}
+
+// Run blocks until ctx is cancelled and all goroutines have stopped.
+func (a *Agent) Run(ctx context.Context) {
+	for _, c := range a.o.Collectors {
+		c := c
+		a.wg.Add(1)
+		go func() {
+			defer a.wg.Done()
+			defer func() {
+				if r := recover(); r != nil {
+					a.o.Logf("collector crashed: %v", r)
+					a.Sink(model.Event{Severity: model.SevError, Category: "agent", Message: fmt.Sprintf("A collector crashed and stopped: %v", r)})
+				}
+			}()
+			c(ctx, a.Sink)
+		}()
+	}
+	a.wg.Add(2)
+	go func() { defer a.wg.Done(); a.writer(ctx) }()
+	go func() { defer a.wg.Done(); a.sender(ctx) }()
+	a.wg.Wait()
+}
+
+func (a *Agent) writer(ctx context.Context) {
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	var buf []model.Event
+	flush := func() {
+		if d := a.dropped.Swap(0); d > 0 {
+			buf = append(buf, model.Event{OccurredAt: time.Now().UTC(), Severity: model.SevWarning, Category: "agent",
+				Message: fmt.Sprintf("%d events were dropped because the agent's memory buffer was full", d)})
+		}
+		if d := a.o.Spool.TakeDropped(); d > 0 {
+			buf = append(buf, model.Event{OccurredAt: time.Now().UTC(), Severity: model.SevWarning, Category: "agent",
+				Message: fmt.Sprintf("%d old events were discarded because the offline spool reached its size limit", d)})
+		}
+		if len(buf) == 0 {
+			return
+		}
+		if err := a.o.Spool.Append(buf); err != nil {
+			a.o.Logf("spool write failed: %v", err)
+		}
+		buf = buf[:0]
+	}
+	for {
+		select {
+		case e := <-a.queue:
+			buf = append(buf, e)
+			if len(buf) >= 500 {
+				flush()
+			}
+		case <-ticker.C:
+			flush()
+		case <-ctx.Done():
+			for {
+				select {
+				case e := <-a.queue:
+					buf = append(buf, e)
+				default:
+					flush()
+					return
+				}
+			}
+		}
+	}
+}
+
+func (a *Agent) sender(ctx context.Context) {
+	backoff := time.Second
+	lastBeat := time.Time{}
+	sleep := func(d time.Duration) bool {
+		t := time.NewTimer(d)
+		defer t.Stop()
+		select {
+		case <-ctx.Done():
+			return false
+		case <-t.C:
+			return true
+		}
+	}
+	for ctx.Err() == nil {
+		if time.Since(lastBeat) >= a.o.Heartbeat {
+			lastBeat = time.Now()
+			if _, err := a.o.Client.Heartbeat(ctx, a.o.DeviceID); err != nil && !errors.Is(err, context.Canceled) {
+				a.o.Logf("heartbeat: %v", err)
+			}
+		}
+		batch, err := a.o.Spool.Next(a.o.BatchSize)
+		if err != nil {
+			a.o.Logf("spool read failed: %v", err)
+			if !sleep(5 * time.Second) {
+				return
+			}
+			continue
+		}
+		if batch == nil {
+			if !sleep(time.Second) {
+				return
+			}
+			continue
+		}
+		err = a.o.Client.SendEvents(ctx, a.o.DeviceID, batch.Events)
+		var rejected *transport.RejectedError
+		switch {
+		case err == nil:
+			a.o.Spool.Ack(batch)
+			backoff = time.Second
+		case errors.Is(err, transport.ErrPending):
+			if !sleep(a.o.PendingWait) { // events stay safely in the spool until an operator approves the device
+				return
+			}
+		case errors.Is(err, transport.ErrUnauthorized):
+			a.o.Logf("server rejected the agent token; retrying in 5 minutes (was the device removed or its token rotated?)")
+			if !sleep(5 * time.Minute) {
+				return
+			}
+		case errors.As(err, &rejected):
+			a.o.Logf("dropping a batch the server will never accept: %v", err)
+			a.o.Spool.Ack(batch)
+		case errors.Is(err, context.Canceled):
+			return
+		default:
+			a.o.Logf("upload failed (will retry): %v", err)
+			if !sleep(backoff) {
+				return
+			}
+			if backoff < 2*time.Minute {
+				backoff *= 2
+			}
+		}
+	}
+}

@@ -1,50 +1,80 @@
-# Beacon Windows Agent
+# Beacon Agent for Windows
 
-The Windows agent is a visible, administrator-installed endpoint event forwarder for Windows 10/11 and Windows Server. It reads Windows Event Log channels and forwards structured RFC 5424 syslog messages to the Beacon receiver over UDP/514 (or a configured UDP port).
+A native Windows service (`Beacon Agent`) that forwards what happens on a computer to your Beacon server over HTTPS. It replaces the old PowerShell agent.
 
-## Included event channels
+## What it records
 
-- Security
-- System
-- Application
-- Microsoft-Windows-PowerShell/Operational
-- Microsoft-Windows-Sysmon/Operational (when Sysmon is installed and its channel is enabled)
+| Category (`app` column) | What you see |
+| --- | --- |
+| `logon` | Sign-ins, sign-outs, **failed** sign-ins, remote desktop sessions, explicit-credential logons |
+| `process` | Programs started and stopped, with command line, parent program and user |
+| `file` | Files and folders **created, modified, renamed, moved, copied, deleted** in each user's Desktop, Documents, Downloads, Pictures, Videos and Music, and on USB drives; permission changes; who/which program did it (when auditing is on) |
+| `usb` | USB, optical and network drives connected or removed; external devices recognized |
+| `account` | Users created, enabled, disabled, deleted, locked out; password resets; group membership changes |
+| `service`, `task` | Services installed or changed; scheduled tasks created, changed, deleted |
+| `powershell` | PowerShell script blocks that were executed |
+| `audit`, `system` | Audit policy changes, **security log cleared**, time changes, shutdown/restart, unexpected reboots |
+| `defender`, `firewall`, `eventlog`, `application` | Defender detections, firewall rule changes and every other event from the forwarded channels |
+| `agent` | The agent's own start-up and health messages |
 
-The agent stores a per-channel EventRecordID checkpoint under %ProgramData%\Beacon\checkpoints.json. On first run it starts at the newest record in each channel to avoid uploading the machine's entire historical event log. Subsequent runs resume from the saved checkpoint. The agent does not collect keystrokes, screenshots, clipboard contents, or file contents. Common password/token-like values in event text are redacted before forwarding.
+Every event keeps its full structured details in the **raw** field (visible in the event drawer).
 
-## Install
+It does **not** record keystrokes, screen contents, the clipboard, webcam/microphone, browsing content or file contents. Values that look like passwords or tokens are masked.
 
-1. Create the Windows device in Beacon and ensure its source IP is mapped to that device.
-2. Allow outbound UDP from the Windows host to the Beacon server on port 514.
-3. Download install-windows.ps1 and beacon-agent.ps1 into the same directory.
-4. Open PowerShell as Administrator and run:
+### How file operations are detected
 
-~~~powershell
-Set-ExecutionPolicy -Scope Process Bypass
-.\install-windows.ps1 -BeaconUrl "https://BEACON_HOST"
-~~~
+* A file-system watcher reports create / modify / delete / rename for the watched folders and for every USB drive while it is connected. Modify bursts are merged into one event.
+* *Moved* and *copied* are **inferred** (`"confidence": "inferred"` in the event data): a delete followed within 5 s by a same-named file elsewhere is a move; a new file with the same name and size as a recently seen file elsewhere is a probable copy. Windows does not report copies as such.
+* With auditing enabled, Windows also records *who* and *which program* deleted or created each file (Security events 4663/4660), and process starts with command lines (4688).
 
-The installer creates a visible Task Scheduler task named Beacon Windows Agent, running as LocalSystem at startup with restart-on-failure settings. The agent and its configuration are stored in %ProgramData%\Beacon.
+## Installing
 
-## File and folder auditing
+1. In Beacon open **Agents** and download `BeaconAgentSetup.exe` (64-bit Windows 10/11 or Server 2016+).
+2. Run it as Administrator. The wizard shows what is collected, asks for **the server address only** (for example `beacon.example.com`), checks the connection and installs the service.
+   * If the server uses a self-signed certificate the wizard shows its SHA-256 fingerprint and asks whether to trust exactly that certificate.
+3. The computer registers itself and shows up in **Devices** as *Awaiting approval*. **Nothing it sends is stored until you approve it** (row menu → *Approve device*). Until then events wait in a local spool (a folder only SYSTEM and Administrators can read) on the computer.
 
-Windows does not emit a complete file-operation audit stream merely because the agent is installed. To collect file create/write/delete/access events:
+### Silent / many computers
 
-1. Enable the Audit File System subcategory in Advanced Audit Policy (success and failure as required).
-2. Add auditing entries (SACLs) to only the folders you are authorized to monitor.
-3. Include the relevant principals and actions, such as create, write, delete, and read.
-4. Confirm events such as Security Event IDs 4663 and 4660 appear in the Security log.
+```
+BeaconAgentSetup.exe /S /SERVER=beacon.example.com
+BeaconAgentSetup.exe /S /SERVER=10.0.0.5 /PIN=<sha256-of-self-signed-cert> /AUDIT=0
+```
 
-Avoid applying broad auditing to every volume by default: it can generate very high event volume and collect sensitive metadata. Configure targeted folders based on an approved monitoring policy. File copy is inferred from correlated read/create/write events; Windows does not provide a universal single copy event.
+`/AUDIT=0` skips the audit-policy changes below. Exit codes: 0 ok, 2 missing server, 10 server unreachable, 20 untrusted certificate, 30 enrollment failed, 40 system error, 50 not elevated.
 
-For richer process and file telemetry, install and configure Microsoft Sysmon under your organization's endpoint policy. When its Operational channel is enabled, this agent will also forward its events.
+### What the installer changes on the computer
 
-## Verify and uninstall
+* Installs to `C:\Program Files\Beacon Agent` and creates the auto-start service **Beacon Agent** (restarts itself after a crash).
+* Stores config, spool and log in `C:\ProgramData\Beacon` (SYSTEM and Administrators only). The agent token is encrypted with DPAPI (machine scope).
+* If *detailed auditing* is ticked: enables advanced audit policy for Process Creation, Logon/Logoff, Account Lockout, Special Logon, File System, File Share, Scheduled-task events, Removable Storage, Plug and Play, User Account and Security Group Management, Audit Policy Change; turns on command-line logging for process creation and PowerShell script-block logging; adds *delete / create / change-permissions* audit rules to the watched user folders. These are local security-policy changes; they are **not** reverted on uninstall, so remove them yourself (or via Group Policy) if you want them gone.
 
-Check the task in Task Scheduler and inspect %ProgramData%\Beacon\agent.log. Confirm that the Windows host's source IP is associated with its device in Beacon and that the receiver can be reached.
+## Server side
 
-Run uninstall-windows.ps1 from an elevated PowerShell window to stop and remove the task and agent files. Uninstalling the agent does not change Windows Audit Policy or remove folder SACLs configured separately.
+* `POST /api/agent/enroll` — self-registration (rate limited, capped by `BEACON_AGENT_MAX_PENDING`; disable with `BEACON_AGENT_ENROLLMENT=false`, in which case create the device manually and use the token).
+* `POST /api/devices/{id}/events` — token-authenticated batches (≤ 500 events). Returns `403 pending_approval` until approved.
+* Approval: `PATCH /api/devices/{id}` with `{"approved": true}` (admin/operator).
 
-## Transport and limitations
+Delivery is at-least-once: events are written to a disk spool (256 MB cap, oldest dropped first and reported) and retried with back-off, so a restart or an outage does not lose them.
 
-This initial version uses UDP syslog and relies on Beacon's existing source-IP-to-device mapping. UDP is not encrypted or authenticated; use it only on a trusted network or VPN. A future authenticated HTTPS ingestion endpoint is preferable for hosts outside a trusted network. Event log access is subject to Windows permissions and the channels enabled on the host. Event payloads are size-limited to fit Beacon's syslog parser.
+## Troubleshooting
+
+* `C:\ProgramData\Beacon\agent.log` — the agent's own log. `beacon-agent.exe status` shows service state and approval state. `beacon-agent.exe run` runs it in a console.
+* No file events: confirm the user folders exist and are not redirected; add folders with `watch_paths` in `agent.json` and restart the service.
+* Missing "who did it": tick detailed auditing, or run the installer again (it is safe to re-run; the device keeps its identity).
+
+## Uninstalling
+
+*Settings → Apps → Beacon Agent → Uninstall.* This stops and deletes the service and removes the agent files, spool and config. Delete the device in Beacon to discard its token and history.
+
+## Building from source
+
+```
+agent/windows/build.sh        # needs Go >= 1.24 and NSIS (makensis); output: agent/windows/dist/BeaconAgentSetup.exe
+```
+
+Dependencies are vendored. Commit the rebuilt `dist/BeaconAgentSetup.exe` after changing the agent so the panel serves it; CI also builds it on every push and attaches it as an artifact.
+
+## Privacy and responsibility
+
+This tool records detailed user activity. Install it only on computers you own or administer, tell the people who use them, and follow your local labour and privacy rules.
