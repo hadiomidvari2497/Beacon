@@ -80,7 +80,14 @@ function Send-SyslogEvent {
     $timestamp = $Event.TimeCreated.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
     $message = "<134>1 $timestamp $hostname BeaconWindows $($Event.Id) - - $json"
     $bytes = [System.Text.Encoding]::UTF8.GetBytes($message)
-    if ($bytes.Length -gt $script:MaxMessageBytes) { throw "Event $($Event.Id) exceeded the syslog message limit." }
+    if ($bytes.Length -gt $script:MaxMessageBytes) {
+        $details.message = '[omitted: event payload exceeded transport limit]'
+        $details.event_data = @()
+        $json = $details | ConvertTo-Json -Depth 5 -Compress
+        $message = "<134>1 $timestamp $hostname BeaconWindows $($Event.Id) - - $json"
+        $bytes = [System.Text.Encoding]::UTF8.GetBytes($message)
+    }
+    if ($bytes.Length -gt $script:MaxMessageBytes) { throw "Event $($Event.Id) exceeded the syslog message limit after trimming." }
     [void] $Client.Send($bytes, $bytes.Length, $TargetHost, $TargetPort)
 }
 
