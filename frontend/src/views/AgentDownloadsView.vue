@@ -91,11 +91,11 @@ async function copyCommand() {
         <span class="rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300">{{ t('agents.ready') }}</span>
       </div>
       <div class="flex flex-wrap gap-2">
-        <Button label="Download installer" icon="pi pi-download" :loading="downloading === 'install-windows.ps1'" :disabled="!!downloading" @click="download('install-windows.ps1')" />
-        <Button label="Download agent" icon="pi pi-download" severity="secondary" outlined :loading="downloading === 'beacon-agent.ps1'" :disabled="!!downloading" @click="download('beacon-agent.ps1')" />
-        <Button label="Download uninstaller" icon="pi pi-download" severity="secondary" outlined :loading="downloading === 'uninstall-windows.ps1'" :disabled="!!downloading" @click="download('uninstall-windows.ps1')" />
+        <Button :label="t('agents.windows.downloadInstaller')" icon="pi pi-download" :loading="downloading === 'install-windows.ps1'" :disabled="!!downloading" @click="download('install-windows.ps1')" />
+        <Button :label="t('agents.windows.downloadAgent')" icon="pi pi-download" severity="secondary" outlined :loading="downloading === 'beacon-agent.ps1'" :disabled="!!downloading" @click="download('beacon-agent.ps1')" />
+        <Button :label="t('agents.windows.downloadUninstaller')" icon="pi pi-download" severity="secondary" outlined :loading="downloading === 'uninstall-windows.ps1'" :disabled="!!downloading" @click="download('uninstall-windows.ps1')" />
       </div>
-      <p class="text-xs text-(--app-muted)">Run the installer from an elevated PowerShell window. See docs/windows-agent.md for setup and file-auditing requirements.</p>
+      <p class="text-xs text-(--app-muted)">{{ t('agents.windows.installNote') }}</p>
     </section>
 
     <section class="panel space-y-2 p-5">
