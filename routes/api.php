@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\Api\AgentDownloadController;
+use App\Http\Controllers\Api\AgentEnrollmentController;
+use App\Http\Controllers\Api\AgentEventController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\DeviceController;
 use App\Http\Controllers\Api\EventController;
@@ -53,3 +55,11 @@ Route::middleware('auth.api')->group(function (): void {
 Route::post('/devices/{device}/heartbeat', [DeviceController::class, 'heartbeat'])
     ->middleware('auth.device')
     ->name('api.devices.heartbeat');
+
+Route::post('/agent/enroll', AgentEnrollmentController::class)
+    ->middleware('throttle:10,1')
+    ->name('api.agent.enroll');
+
+Route::post('/devices/{device}/events', AgentEventController::class)
+    ->middleware('auth.device')
+    ->name('api.devices.events');

@@ -42,6 +42,7 @@ final class DeviceResolver
         $map = [];
         foreach (Device::query()
             ->whereNull('disabled_at')
+            ->where('enrollment_status', 'approved')
             ->whereNotNull('ip_address')
             ->get(['id', 'ip_address']) as $device) {
             $map[self::normalize((string) $device->ip_address)] = [

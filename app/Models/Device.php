@@ -11,6 +11,7 @@ class Device extends Model
         'uuid', 'name', 'hostname', 'platform', 'ip_address',
         'agent_version', 'agent_token_hash', 'metadata', 'last_seen_at', 'disabled_at',
         'availability_method', 'last_probe_at', 'last_probe_success_at',
+        'enrollment_status', 'machine_id', 'enrolled_at',
     ];
 
     protected $hidden = ['agent_token_hash'];
@@ -25,6 +26,7 @@ class Device extends Model
             'disabled_at' => 'datetime',
             'last_probe_at' => 'datetime',
             'last_probe_success_at' => 'datetime',
+            'enrolled_at' => 'datetime',
         ];
     }
 
@@ -37,6 +39,10 @@ class Device extends Model
     {
         if ($this->disabled_at !== null) {
             return 'disabled';
+        }
+
+        if ($this->enrollment_status === 'pending') {
+            return 'unapproved';
         }
 
         if ($this->availability_method === 'icmp') {

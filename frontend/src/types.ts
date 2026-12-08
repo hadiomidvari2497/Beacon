@@ -1,4 +1,4 @@
-export type DeviceStatus = 'online' | 'offline' | 'pending' | 'disabled'
+export type DeviceStatus = 'online' | 'offline' | 'pending' | 'disabled' | 'unapproved'
 export type Severity = 'critical' | 'error' | 'warning' | 'notice' | 'info' | 'debug'
 
 /** Syslog numeric severity (0 = emergency … 7 = debug) to the six UI levels. */
@@ -32,6 +32,7 @@ export interface DeviceRow {
   platform: string
   ip_address: string | null
   availability_method?: 'agent' | 'icmp'
+  enrollment_status?: 'pending' | 'approved'
   agent_version: string | null
   status: DeviceStatus
   last_seen_at: string | null

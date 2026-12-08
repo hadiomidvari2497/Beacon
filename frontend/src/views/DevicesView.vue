@@ -32,9 +32,9 @@ const pageError = ref('')
 const search = ref('')
 const statusFilter = ref<DeviceStatus | 'all'>('all')
 
-const statusFilters: (DeviceStatus | 'all')[] = ['all', 'online', 'offline', 'pending', 'disabled']
+const statusFilters: (DeviceStatus | 'all')[] = ['all', 'unapproved', 'online', 'offline', 'pending', 'disabled']
 const counts = computed(() => {
-  const result: Record<string, number> = { all: rows.value.length, online: 0, offline: 0, pending: 0, disabled: 0 }
+  const result: Record<string, number> = { all: rows.value.length, online: 0, offline: 0, pending: 0, disabled: 0, unapproved: 0 }
   for (const row of rows.value) result[row.status] = (result[row.status] ?? 0) + 1
   return result
 })
@@ -289,6 +289,17 @@ async function submitSource() {
 }
 
 // ----- device actions -----
+async function approve(device: DeviceRow) {
+  try {
+    await apiRequest(`/api/devices/${device.id}`, { method: 'PATCH', body: JSON.stringify({ approved: true }) })
+    toast.add({ severity: 'success', summary: t('dev.toast.approved', { name: device.name }), life: 4000 })
+    await load()
+    if (drawerOpen.value && detail.value?.id === device.id) await openDetail(device.id)
+  } catch (cause) {
+    fail(cause)
+  }
+}
+
 async function setDisabled(device: DeviceRow, disabled: boolean) {
   try {
     await apiRequest(`/api/devices/${device.id}`, { method: 'PATCH', body: JSON.stringify({ disabled }) })
@@ -355,6 +366,7 @@ const menuItems = ref<Record<string, unknown>[]>([])
 
 function openMenu(event: Event, device: DeviceRow) {
   menuItems.value = [
+    ...(device.status === 'unapproved' ? [{ label: t('dev.menu.approve'), icon: 'pi pi-check', command: () => approve(device) }] : []),
     { label: t('dev.menu.details'), icon: 'pi pi-info-circle', command: () => openDetail(device.id) },
     { label: t('dev.menu.addSource'), icon: 'pi pi-plus', command: () => openSourceDialog(device) },
     device.status === 'disabled'
@@ -431,6 +443,11 @@ onMounted(load)
     <div v-if="pageError" role="alert" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-(--bad)/35 bg-(--bad)/10 px-4 py-3 text-sm text-(--bad)">
       <span>{{ pageError }}</span>
       <Button :label="t('common.retry')" size="small" severity="secondary" variant="text" @click="load" />
+    </div>
+
+    <div v-if="counts.unapproved > 0" role="status" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-(--beacon-amber)/50 bg-(--beacon-amber)/10 px-4 py-3 text-sm">
+      <span class="font-medium">{{ t('dev.banner.unapproved', { count: counts.unapproved }) }}</span>
+      <Button :label="t('dev.banner.review')" size="small" severity="secondary" variant="outlined" @click="statusFilter = 'unapproved'" />
     </div>
 
     <section class="panel overflow-hidden">

@@ -1,0 +1,17 @@
+﻿BEACON AGENT - WHAT THIS PROGRAM DOES
+
+Beacon Agent runs as a Windows service named "Beacon Agent" (visible in Services and in Apps > Installed apps). It sends activity records from this computer to the Beacon server whose address you enter next. Only that server receives them.
+
+It records:
+- Windows Event Log entries (Security, System, Application, PowerShell, Task Scheduler, Defender, Remote Desktop, firewall, device events).
+- User sign-ins, sign-outs and failed sign-ins.
+- Programs that start and stop, with their command line.
+- Files and folders created, changed, renamed, moved, copied or deleted in users' Desktop, Documents, Downloads, Pictures, Videos and Music folders, and on USB drives.
+- USB and other drives being connected or removed.
+- Accounts, groups, services and scheduled tasks being created or changed.
+
+It does NOT record: keystrokes, screen contents, clipboard, webcam or microphone, browsing content, or the contents of your files. Values that look like passwords or tokens are masked.
+
+During setup it can turn on Windows auditing (audit policy, command-line logging in process events, PowerShell script-block logging, and audit rules on user folders). This changes this computer's local security policy and is what lets Windows report WHO did each action.
+
+The computer registers itself with the server and is not accepted until a Beacon administrator approves it. Install it only on computers you own or administer, and make sure the people who use them know it is there. Uninstall at any time from Apps > Installed apps.

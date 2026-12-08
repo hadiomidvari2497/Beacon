@@ -1,0 +1,100 @@
+// Package config loads and stores the agent configuration.
+package config
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+)
+
+// Config is persisted as JSON in the data directory. The agent token is stored protected
+// (Windows DPAPI, machine scope) by the caller before it reaches this struct.
+type Config struct {
+	ServerURL      string   `json:"server_url"`
+	TLSPinSHA256   string   `json:"tls_pin_sha256,omitempty"`
+	DeviceID       int64    `json:"device_id,omitempty"`
+	DeviceUUID     string   `json:"device_uuid,omitempty"`
+	TokenProtected string   `json:"token_protected,omitempty"`
+	MachineID      string   `json:"machine_id,omitempty"`
+	WatchPaths     []string `json:"watch_paths,omitempty"`
+	ExcludeGlobs   []string `json:"exclude_globs,omitempty"`
+	Channels       []string `json:"channels,omitempty"`
+	FileMonitor    *bool    `json:"file_monitor,omitempty"`
+	ProcessMonitor *bool    `json:"process_monitor,omitempty"`
+	ProcessAudit   bool     `json:"process_audit,omitempty"` // Windows logs process creation (event 4688), so the polling fallback is off
+	AuditFolders   bool     `json:"audit_folders,omitempty"` // keep folder audit rules (SACLs) applied to watched folders
+	DriveMonitor   *bool    `json:"drive_monitor,omitempty"`
+}
+
+// On returns whether an optional feature flag is enabled (default: on).
+func On(flag *bool) bool { return flag == nil || *flag }
+
+// DefaultChannels are the Windows Event Log channels forwarded when none are configured.
+// Channels that do not exist on a machine are skipped.
+var DefaultChannels = []string{
+	"Security",
+	"System",
+	"Application",
+	"Microsoft-Windows-PowerShell/Operational",
+	"Microsoft-Windows-Sysmon/Operational",
+	"Microsoft-Windows-TaskScheduler/Operational",
+	"Microsoft-Windows-Windows Defender/Operational",
+	"Microsoft-Windows-TerminalServices-LocalSessionManager/Operational",
+	"Microsoft-Windows-TerminalServices-RemoteConnectionManager/Operational",
+	"Microsoft-Windows-WMI-Activity/Operational",
+	"Microsoft-Windows-Windows Firewall With Advanced Security/Firewall",
+	"Microsoft-Windows-DriverFrameworks-UserMode/Operational",
+	"Microsoft-Windows-Bits-Client/Operational",
+}
+
+// DefaultExcludes are noisy, uninteresting paths (matched against the full path, case-insensitive).
+var DefaultExcludes = []string{
+	`*\~$*`, `*.tmp`, `*\thumbs.db`, `*\desktop.ini`, `*\appdata\local\temp\*`,
+	`*\appdata\local\microsoft\windows\*`, `*\appdata\local\google\chrome\user data\*`,
+	`*\appdata\local\microsoft\edge\user data\*`, `*\appdata\roaming\mozilla\*`,
+	`*\$recycle.bin\*`, `*\windows\temp\*`, `*\programdata\beacon\*`,
+}
+
+func (c *Config) EffectiveChannels() []string {
+	if len(c.Channels) > 0 {
+		return c.Channels
+	}
+	return DefaultChannels
+}
+
+func (c *Config) EffectiveExcludes() []string {
+	return append(append([]string{}, DefaultExcludes...), c.ExcludeGlobs...)
+}
+
+// Load reads the configuration file.
+func Load(path string) (*Config, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var c Config
+	if err := json.Unmarshal(raw, &c); err != nil {
+		return nil, err
+	}
+	if c.ServerURL == "" {
+		return nil, errors.New("config: server_url is empty")
+	}
+	return &c, nil
+}
+
+// Save writes the configuration atomically.
+func (c *Config) Save(path string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	raw, err := json.MarshalIndent(c, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
