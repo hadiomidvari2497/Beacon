@@ -13,6 +13,9 @@ class AgentDownloadController
             'install.sh' => 'agent/linux/install.sh',
             'beacon-agent.sh' => 'agent/linux/beacon-agent.sh',
             'uninstall.sh' => 'agent/linux/uninstall.sh',
+            'beacon-agent.ps1' => 'agent/windows/beacon-agent.ps1',
+            'install-windows.ps1' => 'agent/windows/install-windows.ps1',
+            'uninstall-windows.ps1' => 'agent/windows/uninstall-windows.ps1',
         ];
 
         if (! isset($downloads[$file])) {
