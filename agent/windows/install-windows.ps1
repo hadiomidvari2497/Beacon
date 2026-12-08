@@ -24,8 +24,10 @@ $config | ConvertTo-Json | Set-Content -LiteralPath $configPath -Encoding UTF8
 
 $acl = Get-Acl -LiteralPath $root
 $acl.SetAccessRuleProtection($true, $false)
-$systemRule = New-Object Security.AccessControl.FileSystemAccessRule('SYSTEM','FullControl','ContainerInherit,ObjectInherit','None','Allow')
-$adminsRule = New-Object Security.AccessControl.FileSystemAccessRule('Administrators','FullControl','ContainerInherit,ObjectInherit','None','Allow')
+$systemSid = [System.Security.Principal.SecurityIdentifier]::new('S-1-5-18')
+$adminsSid = [System.Security.Principal.SecurityIdentifier]::new('S-1-5-32-544')
+$systemRule = New-Object Security.AccessControl.FileSystemAccessRule($systemSid,'FullControl','ContainerInherit,ObjectInherit','None','Allow')
+$adminsRule = New-Object Security.AccessControl.FileSystemAccessRule($adminsSid,'FullControl','ContainerInherit,ObjectInherit','None','Allow')
 $acl.SetAccessRule($systemRule)
 $acl.SetAccessRule($adminsRule)
 Set-Acl -LiteralPath $root -AclObject $acl
