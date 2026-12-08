@@ -82,18 +82,25 @@ async function copyCommand() {
       </div>
     </section>
 
-    <div class="grid gap-4 md:grid-cols-2">
-      <section class="panel space-y-2 p-5">
-        <div class="flex items-center justify-between gap-2">
-          <h3 class="font-semibold">{{ t('agents.windows.title') }}</h3>
-          <span class="rounded-full bg-(--p-surface-100) px-3 py-1 text-xs text-(--app-muted) dark:bg-(--p-surface-800)">{{ t('agents.comingSoon') }}</span>
+    <section class="panel space-y-4 p-5">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 class="text-lg font-semibold">{{ t('agents.windows.title') }}</h3>
+          <p class="mt-1 max-w-3xl text-sm text-(--app-muted)">{{ t('agents.windows.description') }}</p>
         </div>
-        <p class="text-sm text-(--app-muted)">{{ t('agents.windows.description') }}</p>
-      </section>
-      <section class="panel space-y-2 p-5">
-        <h3 class="font-semibold">{{ t('agents.esxi.title') }}</h3>
-        <p class="text-sm text-(--app-muted)">{{ t('agents.esxi.description') }}</p>
-      </section>
-    </div>
+        <span class="rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300">{{ t('agents.ready') }}</span>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <Button label="Download installer" icon="pi pi-download" :loading="downloading === 'install-windows.ps1'" :disabled="!!downloading" @click="download('install-windows.ps1')" />
+        <Button label="Download agent" icon="pi pi-download" severity="secondary" outlined :loading="downloading === 'beacon-agent.ps1'" :disabled="!!downloading" @click="download('beacon-agent.ps1')" />
+        <Button label="Download uninstaller" icon="pi pi-download" severity="secondary" outlined :loading="downloading === 'uninstall-windows.ps1'" :disabled="!!downloading" @click="download('uninstall-windows.ps1')" />
+      </div>
+      <p class="text-xs text-(--app-muted)">Run the installer from an elevated PowerShell window. See docs/windows-agent.md for setup and file-auditing requirements.</p>
+    </section>
+
+    <section class="panel space-y-2 p-5">
+      <h3 class="font-semibold">{{ t('agents.esxi.title') }}</h3>
+      <p class="text-sm text-(--app-muted)">{{ t('agents.esxi.description') }}</p>
+    </section>
   </div>
 </template>
