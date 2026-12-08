@@ -31,6 +31,7 @@ It does **not** record keystrokes, screen contents, the clipboard, webcam/microp
 
 1. In Beacon open **Agents** and download `BeaconAgentSetup.exe` (64-bit Windows 10/11 or Server 2016+).
 2. Run it as Administrator. The wizard shows what is collected, asks for **the server address only** (for example `beacon.example.com`), checks the connection and installs the service.
+   * A bare address is tried over HTTPS first. If the server only answers on plain HTTP (the default of a fresh Beacon install), the wizard asks before continuing, because the token and logs would then travel unencrypted. For the silent installer pass `/SERVER=http://host` explicitly.
    * If the server uses a self-signed certificate the wizard shows its SHA-256 fingerprint and asks whether to trust exactly that certificate.
 3. The computer registers itself and shows up in **Devices** as *Awaiting approval*. **Nothing it sends is stored until you approve it** (row menu → *Approve device*). Until then events wait in a local spool (a folder only SYSTEM and Administrators can read) on the computer.
 
@@ -41,7 +42,7 @@ BeaconAgentSetup.exe /S /SERVER=beacon.example.com
 BeaconAgentSetup.exe /S /SERVER=10.0.0.5 /PIN=<sha256-of-self-signed-cert> /AUDIT=0
 ```
 
-`/AUDIT=0` skips the audit-policy changes below. Exit codes: 0 ok, 2 missing server, 10 server unreachable, 20 untrusted certificate, 30 enrollment failed, 40 system error, 50 not elevated.
+`/AUDIT=0` skips the audit-policy changes below. Exit codes: 0 ok, 2 missing server, 10 server unreachable, 20 untrusted certificate, 25 server answers only on plain HTTP (silent mode needs an explicit `http://`), 30 enrollment failed, 40 system error, 50 not elevated.
 
 ### What the installer changes on the computer
 
