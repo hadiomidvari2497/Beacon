@@ -6,6 +6,7 @@ $script:StatePath = Join-Path (Split-Path -Parent $ConfigPath) 'checkpoints.json
 $script:MaxMessageBytes = 7000
 $script:PollSeconds = 3
 $script:Channels = @('Security','System','Application','Microsoft-Windows-PowerShell/Operational','Microsoft-Windows-Sysmon/Operational')
+$script:UnavailableChannels = @{}
 
 function Write-AgentStatus {
     param([string] $Message)
@@ -128,8 +129,9 @@ try {
                 }
                 if ($events.Count -gt 0) { Save-Checkpoints $state }
             } catch {
-                if ($_.Exception.Message -notmatch 'No events were found') {
-                    Write-AgentStatus ("Channel {0}: {1}" -f $channel, $_.Exception.Message)
+                if ($_.Exception.Message -notmatch 'No events were found' -and -not $script:UnavailableChannels.ContainsKey($channel)) {
+                    $script:UnavailableChannels[$channel] = $true
+                    Write-AgentStatus ("Channel {0} is unavailable or inaccessible: {1}" -f $channel, $_.Exception.Message)
                 }
             }
         }
