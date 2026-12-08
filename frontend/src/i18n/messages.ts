@@ -305,7 +305,7 @@ const fa = {
   'agents.copied': 'دستور کپی شد',
   'agents.downloadError': 'دانلود فایل ناموفق بود. دوباره تلاش کن.',
   'agents.windows.title': 'Windows Agent',
-  'agents.windows.description': 'نسخه ویندوز هنوز آماده انتشار نیست.',
+  'agents.windows.description': 'جمع‌آوری رویدادهای Windows Event Log و ارسال به Beacon؛ برای جزئیات عملیات فایل باید Audit ویندوز و پوشه‌های تحت نظارت نیز پیکربندی شوند.',
   'agents.comingSoon': 'به‌زودی',
   'agents.esxi.title': 'VMware ESXi',
   'agents.esxi.description': 'برای ESXi به نصب Agent نیاز نیست؛ ارسال Syslog به Beacon و بررسی دسترس‌پذیری با ICMP استفاده می‌شود.',
