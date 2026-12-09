@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Device;
 use App\Models\LogEvent;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\CreatesApiTokens;
@@ -83,7 +84,7 @@ class NetworkAnalyticsTest extends TestCase
             'machine_id' => 'MACHINE-ANALYTICS-1', 'hostname' => 'SRV-01', 'platform' => 'Windows',
             'os_version' => 'Windows Server 2022', 'agent_version' => '1.1.0',
         ])->assertCreated()->json();
-        \App\Models\Device::findOrFail($enrolled['device_id'])->forceFill(['enrollment_status' => 'approved'])->save();
+        Device::findOrFail($enrolled['device_id'])->forceFill(['enrollment_status' => 'approved'])->save();
 
         $this->withHeader('X-Beacon-Agent-Token', $enrolled['agent_token'])
             ->postJson('/api/devices/'.$enrolled['device_id'].'/events', ['events' => [[
