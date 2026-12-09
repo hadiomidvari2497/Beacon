@@ -15,11 +15,17 @@ A native Windows service (`Beacon Agent`) that forwards what happens on a comput
 | `powershell` | PowerShell script blocks that were executed |
 | `audit`, `system` | Audit policy changes, **security log cleared**, time changes, shutdown/restart, unexpected reboots |
 | `defender`, `firewall`, `eventlog`, `application` | Defender detections, firewall rule changes and every other event from the forwarded channels |
+| `rdp` | Remote Desktop: authentication, session start, reconnect, disconnect, logoff (TerminalServices log) |
+| `network` | TCP connections seen on the computer: inbound, outbound and listening ports, with program, user and peer address (silent first snapshot; repeats within a minute merged) |
 | `agent` | The agent's own start-up and health messages |
 
 Every event keeps its full structured details in the **raw** field (visible in the event drawer).
 
 It does **not** record keystrokes, screen contents, the clipboard, webcam/microphone, browsing content or file contents. Values that look like passwords or tokens are masked.
+
+### Network-wide analysis
+
+Events carry structured fields (`activity`, `peer_ip`, `port`, `actor`) that the server stores in indexed columns. The **Network activity** page (`GET /api/analytics/network?hours=24`) uses them to show Remote Desktop connections per source → destination → user, failed sign-ins by user and computer, and the busiest network peers. One Remote Desktop connection raises several events; it is counted once. Install the agent on every machine you want covered: a connection is only visible if the destination (or source, for outbound traffic) runs the agent.
 
 ### How file operations are detected
 
@@ -61,6 +67,8 @@ Delivery is at-least-once: events are written to a disk spool (256 MB cap, oldes
 ## Troubleshooting
 
 * `C:\ProgramData\Beacon\agent.log` — the agent's own log. `beacon-agent.exe status` shows service state and approval state. `beacon-agent.exe run` runs it in a console.
+* `beacon-agent.exe diagnose` — service state, approval, whether each Event Log channel can be read, the audit policy, and the last log lines.
+* **A failed sign-in does not appear:** Windows only writes event 4625 if *Audit Logon → Failure* is on. The agent warns about this at start-up ("audit policy check" event, category `agent`); re-run the installer with detailed auditing ticked. An "Event log self-check" event lists which channels are active.
 * No file events: confirm the user folders exist and are not redirected; add folders with `watch_paths` in `agent.json` and restart the service.
 * Missing "who did it": tick detailed auditing, or run the installer again (it is safe to re-run; the device keeps its identity).
 

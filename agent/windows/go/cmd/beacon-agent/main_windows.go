@@ -65,6 +65,8 @@ func main() {
 		os.Exit(cmdTestServer(os.Args[2:]))
 	case "status":
 		os.Exit(cmdStatus())
+	case "diagnose":
+		os.Exit(cmdDiagnose())
 	case "run":
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 		defer stop()
@@ -85,6 +87,7 @@ func usage() {
   beacon-agent test-server --server ADDRESS [--pin SHA256]
   beacon-agent uninstall [--keep-data]
   beacon-agent status
+  beacon-agent diagnose       check every log channel and the Windows audit policy
   beacon-agent run            run in the foreground (for troubleshooting)
   beacon-agent version`)
 }
@@ -138,11 +141,15 @@ func runAgent(ctx context.Context) {
 		sink(model.Event{Severity: model.SevNotice, Category: "agent",
 			Message: fmt.Sprintf("Beacon Agent %s started on %s (%s)", version, platform.Hostname(), platform.OSVersion()),
 			Data:    map[string]any{"action": "agent_start", "version": version}})
+		reportAuditPolicy(sink)
 	})
 	collectors = append(collectors, collector.EventLog(cfg.EffectiveChannels(), platform.DataDir(), logf))
 
 	if config.On(cfg.FileMonitor) {
 		collectors = append(collectors, fileCollector(cfg, logf))
+	}
+	if config.On(cfg.NetworkMonitor) {
+		collectors = append(collectors, collector.Network(logf))
 	}
 	if config.On(cfg.ProcessMonitor) && !cfg.ProcessAudit {
 		collectors = append(collectors, collector.Processes())
@@ -152,6 +159,35 @@ func runAgent(ctx context.Context) {
 	log.Printf("Beacon Agent %s running; server %s, device %d", version, cfg.ServerURL, cfg.DeviceID)
 	a.Run(ctx)
 	log.Printf("Beacon Agent stopped")
+}
+
+// reportAuditPolicy tells the server which Windows audit categories are really on, because a
+// category that is off silently produces no events (for example no "failed sign-in" records).
+func reportAuditPolicy(sink model.Sink) {
+	settings := platform.AuditSummary()
+	if len(settings) == 0 {
+		return
+	}
+	policy := map[string]string{}
+	var gaps []string
+	for _, s := range settings {
+		policy[s.Name] = s.Setting
+		if (s.Name == "Logon" || s.Name == "Account Lockout") && platform.AuditLacksFailure(s.Setting) {
+			gaps = append(gaps, s.Name+" failures")
+		}
+		if s.Name == "Process Creation" && platform.AuditOff(s.Setting) {
+			gaps = append(gaps, "Process Creation")
+		}
+		if s.Name == "File System" && platform.AuditOff(s.Setting) {
+			gaps = append(gaps, "File System (who deleted/created files)")
+		}
+	}
+	sev, msg := model.SevInfo, "Windows audit policy check: all key categories are enabled"
+	if len(gaps) > 0 {
+		sev = model.SevWarning
+		msg = "Windows audit policy check: NOT audited on this PC: " + strings.Join(gaps, ", ") + ". These events will be missing until auditing is enabled (re-run the installer with detailed auditing ticked)."
+	}
+	sink(model.Event{Severity: sev, Category: "agent", Message: msg, Data: map[string]any{"action": "audit_check", "audit": policy}})
 }
 
 // fileCollector watches personal folders, follows removable drives and keeps folder auditing applied.
@@ -377,6 +413,54 @@ func cmdStatus() int {
 		fmt.Println("Approval:", st)
 	default:
 		fmt.Println("Server check failed:", err)
+	}
+	return exitOK
+}
+
+func cmdDiagnose() int {
+	fmt.Println("Beacon Agent", version, "-", platform.OSVersion())
+	fmt.Println("Service:", platform.ServiceState())
+	cfg, err := config.Load(configPath())
+	if err != nil {
+		fmt.Println("Configuration: not found -", err)
+		return exitOK
+	}
+	fmt.Println("Server:", cfg.ServerURL, "| device", cfg.DeviceID)
+	cmdStatus()
+
+	fmt.Println("\nEvent log channels (can this agent read them?):")
+	for _, ch := range cfg.EffectiveChannels() {
+		if err := collector.CheckChannel(ch); err != nil {
+			fmt.Printf("  FAIL  %s: %v\n", ch, err)
+		} else {
+			fmt.Printf("  ok    %s\n", ch)
+		}
+	}
+
+	fmt.Println("\nWindows audit policy (what Windows is willing to write):")
+	settings := platform.AuditSummary()
+	if len(settings) == 0 {
+		fmt.Println("  could not read (run as Administrator)")
+	}
+	for _, s := range settings {
+		mark := "  ok   "
+		if platform.AuditOff(s.Setting) {
+			mark = "  OFF  "
+		}
+		fmt.Printf("%s%s: %s\n", mark, s.Name, s.Setting)
+	}
+	fmt.Println("\nIf 'Logon' does not include Failure, failed sign-ins are NOT recorded by Windows at all.")
+	fmt.Println("Fix: run the installer again with detailed auditing ticked.")
+
+	if raw, err := os.ReadFile(filepath.Join(platform.DataDir(), "agent.log")); err == nil {
+		lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
+		if len(lines) > 15 {
+			lines = lines[len(lines)-15:]
+		}
+		fmt.Println("\nLast log lines:")
+		for _, l := range lines {
+			fmt.Println("  " + l)
+		}
 	}
 	return exitOK
 }

@@ -108,6 +108,7 @@ func Parse(xmlText string) (model.Event, error) {
 		}
 		data["fields"] = fields
 	}
+	Normalize(x.System.Channel, x.System.Provider.Name, x.System.EventID, d).AsData(data)
 	ev.Data = data
 	return ev, nil
 }
@@ -239,7 +240,7 @@ func format(channel, provider string, id int, f Fields, order []string) (string,
 	case strings.Contains(provider, "TaskScheduler"):
 		return fmt.Sprintf("Task Scheduler event %d: %s", id, firstValues(f, order, 4)), "task", 0
 	case strings.Contains(provider, "TerminalServices"):
-		return fmt.Sprintf("Remote Desktop session event %d: user %s from %s", id, f.get("User", "UserName"), f.get("Address", "SourceAddress")), "logon", 5
+		return formatRDP(id, f)
 	case strings.Contains(provider, "DriverFrameworks"):
 		return fmt.Sprintf("Device event %d: %s", id, firstValues(f, order, 5)), "usb", 6
 	}
@@ -362,4 +363,25 @@ func orDash(s string) string {
 		return "-"
 	}
 	return s
+}
+
+func formatRDP(id int, f Fields) (string, string, int) {
+	user := f.get("User")
+	src := orDash(f.get("Address"))
+	sess := orDash(f.get("SessionID"))
+	switch id {
+	case 1149:
+		return fmt.Sprintf("Remote Desktop: user %s authenticated from %s", userOf(f.get("Param2"), f.get("Param1")), orDash(f.get("Param3"))), "rdp", 5
+	case 21:
+		return fmt.Sprintf("Remote Desktop session logon: %s from %s (session %s)", user, src, sess), "rdp", 5
+	case 22:
+		return fmt.Sprintf("Remote Desktop shell started: %s (session %s)", user, sess), "rdp", 6
+	case 23:
+		return fmt.Sprintf("Remote Desktop session logoff: %s (session %s)", user, sess), "rdp", 6
+	case 24:
+		return fmt.Sprintf("Remote Desktop session disconnected: %s from %s (session %s)", user, src, sess), "rdp", 6
+	case 25:
+		return fmt.Sprintf("Remote Desktop session reconnected: %s from %s (session %s)", user, src, sess), "rdp", 5
+	}
+	return fmt.Sprintf("Remote Desktop event %d: user %s from %s", id, orDash(user), src), "rdp", 6
 }

@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"beaconagent/internal/model"
 	"beaconagent/internal/spool"
@@ -61,6 +63,7 @@ func (a *Agent) Sink(e model.Event) {
 	if e.OccurredAt.IsZero() {
 		e.OccurredAt = time.Now().UTC()
 	}
+	e = sanitize(e)
 	select {
 	case a.queue <- e:
 	default:
@@ -170,6 +173,11 @@ func (a *Agent) sender(ctx context.Context) {
 		}
 		err = a.o.Client.SendEvents(ctx, a.o.DeviceID, batch.Events)
 		var rejected *transport.RejectedError
+		if errors.As(err, &rejected) {
+			// One bad event must not discard its 199 neighbours: find and drop only the offender(s).
+			err = a.isolate(ctx, batch.Events, rejected)
+			rejected = nil
+		}
 		switch {
 		case err == nil:
 			a.o.Spool.Ack(batch)
@@ -183,9 +191,6 @@ func (a *Agent) sender(ctx context.Context) {
 			if !sleep(5 * time.Minute) {
 				return
 			}
-		case errors.As(err, &rejected):
-			a.o.Logf("dropping a batch the server will never accept: %v", err)
-			a.o.Spool.Ack(batch)
 		case errors.Is(err, context.Canceled):
 			return
 		default:
@@ -198,4 +203,62 @@ func (a *Agent) sender(ctx context.Context) {
 			}
 		}
 	}
+}
+
+const maxMessageBytes = 7000
+
+// sanitize makes sure an event can never fail the server's validation by itself.
+func sanitize(e model.Event) model.Event {
+	if strings.TrimSpace(e.Message) == "" {
+		e.Message = "(no message)"
+	}
+	if len(e.Message) > maxMessageBytes {
+		cut := maxMessageBytes
+		for cut > 0 && !utf8.RuneStart(e.Message[cut]) {
+			cut--
+		}
+		e.Message = e.Message[:cut] + "…[truncated]"
+	}
+	if e.Category == "" {
+		e.Category = "eventlog"
+	}
+	if len(e.Category) > 40 {
+		e.Category = e.Category[:40]
+	}
+	if e.Severity < 0 || e.Severity > 7 {
+		e.Severity = model.SevInfo
+	}
+	return e
+}
+
+// isolate re-sends a rejected batch in halves until the events the server refuses are found.
+// Those are dropped (and reported); everything else is delivered. A non-nil error means a
+// transient failure: the caller retries the whole batch later.
+func (a *Agent) isolate(ctx context.Context, events []model.Event, first *transport.RejectedError) error {
+	if len(events) == 1 {
+		a.o.Logf("dropping an event the server rejects: %v | %s", first, events[0].Message)
+		a.Sink(model.Event{Severity: model.SevWarning, Category: "agent",
+			Message: fmt.Sprintf("The server rejected one event (%s) and it was skipped: %s", first.Message, truncate(events[0].Message, 200)),
+			Data:    map[string]any{"action": "event_rejected", "category": events[0].Category}})
+		return nil
+	}
+	mid := len(events) / 2
+	for _, half := range [][]model.Event{events[:mid], events[mid:]} {
+		err := a.o.Client.SendEvents(ctx, a.o.DeviceID, half)
+		var rejected *transport.RejectedError
+		if errors.As(err, &rejected) {
+			err = a.isolate(ctx, half, rejected)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func truncate(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[:n] + "…"
 }

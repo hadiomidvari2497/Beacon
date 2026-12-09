@@ -24,6 +24,7 @@ type Config struct {
 	ProcessMonitor *bool    `json:"process_monitor,omitempty"`
 	ProcessAudit   bool     `json:"process_audit,omitempty"` // Windows logs process creation (event 4688), so the polling fallback is off
 	AuditFolders   bool     `json:"audit_folders,omitempty"` // keep folder audit rules (SACLs) applied to watched folders
+	NetworkMonitor *bool    `json:"network_monitor,omitempty"`
 	DriveMonitor   *bool    `json:"drive_monitor,omitempty"`
 }
 
@@ -46,6 +47,9 @@ var DefaultChannels = []string{
 	"Microsoft-Windows-Windows Firewall With Advanced Security/Firewall",
 	"Microsoft-Windows-DriverFrameworks-UserMode/Operational",
 	"Microsoft-Windows-Bits-Client/Operational",
+	"Microsoft-Windows-SMBServer/Security",
+	"Microsoft-Windows-WinRM/Operational",
+	"OpenSSH/Operational",
 }
 
 // DefaultExcludes are noisy, uninteresting paths (matched against the full path, case-insensitive).
