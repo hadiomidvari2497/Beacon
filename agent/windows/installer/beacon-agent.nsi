@@ -87,6 +87,10 @@ LangString CertAsk ${LANG_ENGLISH} "The server uses a certificate this computer 
 LangString CertAsk ${LANG_FARSI} "سرور از گواهی‌ای استفاده می‌کند که این رایانه به آن اعتماد ندارد (احتمالاً self-signed).$\r$\n$\r$\nاثر انگشت (SHA-256):$\r$\n"
 LangString CertAsk2 ${LANG_ENGLISH} "$\r$\n$\r$\nTrust this exact certificate? Only continue if it matches the one on your server."
 LangString CertAsk2 ${LANG_FARSI} "$\r$\n$\r$\nبه همین گواهی اعتماد شود؟ فقط اگر با گواهی سرور شما یکی است ادامه دهید."
+LangString HttpAsk ${LANG_ENGLISH} "The server does not answer on HTTPS but does answer on plain HTTP:$\r$\n"
+LangString HttpAsk ${LANG_FARSI} "سرور روی HTTPS پاسخ نمی‌دهد ولی روی HTTP ساده پاسخ می‌دهد:$\r$\n"
+LangString HttpAsk2 ${LANG_ENGLISH} "$\r$\n$\r$\nWith HTTP, the agent token and every log travel unencrypted on your network. Continue with HTTP anyway?"
+LangString HttpAsk2 ${LANG_FARSI} "$\r$\n$\r$\nبا HTTP، توکن Agent و همه‌ی لاگ‌ها بدون رمزنگاری روی شبکه جابه‌جا می‌شوند. با HTTP ادامه می‌دهید؟"
 LangString Failed ${LANG_ENGLISH} "Setup could not finish. Details are in the installation log above."
 LangString Failed ${LANG_FARSI} "نصب کامل نشد. جزئیات در گزارش بالای همین پنجره است."
 LangString FinishOpen ${LANG_ENGLISH} "Open Beacon to approve this computer"
@@ -166,6 +170,27 @@ Function ProbeServer
     Abort
     trust:
     StrCpy $Pin $R4
+    Return
+  ${EndIf}
+  ${If} $ExitCode == 25
+    ${If} ${Silent}
+      SetErrorLevel 25
+      Abort
+    ${EndIf}
+    ${StrStr} $R4 $R3 "HTTP_FALLBACK="
+    StrCpy $R4 $R4 "" 14
+    trimloop:
+    StrCpy $R6 $R4 1 -1
+    ${If} $R6 == "$\r"
+    ${OrIf} $R6 == "$\n"
+    ${OrIf} $R6 == " "
+      StrCpy $R4 $R4 -1
+      Goto trimloop
+    ${EndIf}
+    MessageBox MB_YESNO|MB_ICONEXCLAMATION "$(HttpAsk)$R4$(HttpAsk2)" IDYES usehttp
+    Abort
+    usehttp:
+    StrCpy $Server $R4
     Return
   ${EndIf}
   MessageBox MB_OK|MB_ICONSTOP "$(CannotReach)$R3"

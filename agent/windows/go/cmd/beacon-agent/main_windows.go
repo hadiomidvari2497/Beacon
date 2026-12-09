@@ -37,6 +37,7 @@ const (
 	exitUsage       = 2
 	exitUnreachable = 10
 	exitCert        = 20
+	exitHTTPOnly    = 25
 	exitEnroll      = 30
 	exitSystem      = 40
 	exitNotElevated = 50
@@ -216,7 +217,17 @@ func cmdTestServer(args []string) int {
 		fmt.Println("ERROR:", err)
 		return exitUsage
 	}
-	return probe(base, *pin)
+	code := probe(base, *pin)
+	// A bare address defaults to https. Many Beacon installs answer on plain http (port 80), so
+	// when https cannot connect, check http and let the installer ask before using it.
+	if code == exitUnreachable && !strings.Contains(*server, "://") && strings.HasPrefix(base, "https://") {
+		plain := "http://" + strings.TrimPrefix(base, "https://")
+		if probe(plain, "") == exitOK {
+			fmt.Println("HTTP_FALLBACK=" + plain)
+			return exitHTTPOnly
+		}
+	}
+	return code
 }
 
 func probe(base, pin string) int {
