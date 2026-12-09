@@ -220,3 +220,43 @@ foreach ($p in ($env:BEACON_AUDIT_PATHS -split '\|')) {
 	}
 	return report
 }
+
+// AuditSetting is the current setting of one audit subcategory as reported by Windows.
+type AuditSetting struct {
+	Name    string
+	Setting string // text as printed by auditpol (localized by Windows)
+}
+
+// AuditSummary reads the effective audit policy of the categories Beacon relies on.
+func AuditSummary() []AuditSetting {
+	out, err := run(30*time.Second, "auditpol", "/get", "/category:*", "/r")
+	if err != nil {
+		return nil
+	}
+	var res []AuditSetting
+	for _, line := range strings.Split(out, "\n") {
+		cols := strings.Split(strings.TrimSpace(line), ",")
+		if len(cols) < 5 {
+			continue
+		}
+		for _, c := range auditSubcategories {
+			if strings.EqualFold(strings.Trim(cols[3], "{} \r"), strings.Trim(c.id+auditGUIDSuffix, "{}")) {
+				res = append(res, AuditSetting{Name: c.name, Setting: strings.TrimSpace(cols[4])})
+			}
+		}
+	}
+	return res
+}
+
+// AuditOff reports whether an auditpol setting means "not audited" (English Windows wording;
+// other languages are reported verbatim and left to the reader).
+func AuditOff(setting string) bool {
+	s := strings.ToLower(strings.TrimSpace(setting))
+	return s == "" || s == "no auditing"
+}
+
+// AuditLacksFailure reports whether failures are known not to be audited.
+func AuditLacksFailure(setting string) bool {
+	s := strings.ToLower(setting)
+	return AuditOff(s) || (strings.Contains(s, "success") && !strings.Contains(s, "failure"))
+}

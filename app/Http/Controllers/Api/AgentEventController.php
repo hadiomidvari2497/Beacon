@@ -58,6 +58,10 @@ class AgentEventController
                 'protocol' => 'https',
                 'format' => 'agent',
                 'message' => $event['message'],
+                'activity' => $this->text($event['data']['activity'] ?? null, 32),
+                'peer_ip' => $this->text($event['data']['peer_ip'] ?? null, 45),
+                'port' => $this->port($event['data']['port'] ?? null),
+                'actor' => $this->text($event['data']['actor'] ?? null, 190),
                 'raw' => json_encode($event, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE),
             ];
         }
@@ -67,6 +71,22 @@ class AgentEventController
         $device->forceFill(['last_seen_at' => now(), 'ip_address' => $request->ip()])->save();
 
         return response()->json(['status' => 'ok', 'accepted' => count($rows)], 202);
+    }
+
+    private function text(mixed $value, int $max): ?string
+    {
+        if (! is_string($value) || $value === '') {
+            return null;
+        }
+
+        return mb_strcut($value, 0, $max, 'UTF-8');
+    }
+
+    private function port(mixed $value): ?int
+    {
+        $port = is_numeric($value) ? (int) $value : null;
+
+        return $port !== null && $port >= 0 && $port <= 65535 ? $port : null;
     }
 
     private function occurredAt(?string $value): ?string

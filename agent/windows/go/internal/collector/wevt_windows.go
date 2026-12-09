@@ -49,23 +49,80 @@ const securityQuery = `*[System[(EventID != 4656 and EventID != 4658 and EventID
 // disk, so after a restart or reboot it resumes exactly where it stopped.
 func EventLog(channels []string, dataDir string, logf func(string, ...any)) func(context.Context, model.Sink) {
 	return func(ctx context.Context, sink model.Sink) {
+		type result struct {
+			channel string
+			err     error // nil: subscribed and running
+		}
+		started := make(chan result, len(channels))
 		done := make(chan struct{}, len(channels))
 		for _, ch := range channels {
 			go func(ch string) {
 				defer func() { done <- struct{}{} }()
-				if err := followChannel(ctx, ch, dataDir, sink); err != nil {
-					msg := fmt.Sprintf("Event log channel %q is not being collected: %v", ch, err)
-					logf("%s", msg)
-					if !errors.Is(err, errChannelNotFound) { // missing optional channels are normal
-						sink(model.Event{Severity: model.SevWarning, Category: "agent", Message: msg})
+				reported := false
+				ready := func() {
+					if !reported {
+						reported = true
+						started <- result{channel: ch}
+					}
+				}
+				if err := followChannel(ctx, ch, dataDir, sink, ready); err != nil {
+					if !reported {
+						reported = true
+						started <- result{channel: ch, err: err}
+					}
+					logf("event log channel %q stopped: %v", ch, err)
+					if !errors.Is(err, errChannelNotFound) && ctx.Err() == nil { // missing optional channels are normal
+						sink(model.Event{Severity: model.SevWarning, Category: "agent",
+							Message: fmt.Sprintf("Event log channel %q is not being collected: %v", ch, err)})
 					}
 				}
 			}(ch)
 		}
+
+		// One self-check event: which channels are really being read.
+		var active, missing, failed []string
+		for range channels {
+			r := <-started
+			switch {
+			case r.err == nil:
+				active = append(active, r.channel)
+			case errors.Is(r.err, errChannelNotFound):
+				missing = append(missing, r.channel)
+			default:
+				failed = append(failed, fmt.Sprintf("%s (%v)", r.channel, r.err))
+			}
+		}
+		sev := model.SevInfo
+		if len(failed) > 0 {
+			sev = model.SevWarning
+		}
+		sink(model.Event{Severity: sev, Category: "agent",
+			Message: fmt.Sprintf("Event log self-check: %d channels active, %d not present on this PC, %d failed", len(active), len(missing), len(failed)),
+			Data:    map[string]any{"action": "self_check", "active": active, "not_present": missing, "failed": failed}})
+
 		for range channels {
 			<-done
 		}
 	}
+}
+
+// CheckChannel tries to subscribe to a channel and reports why it cannot (used by "diagnose").
+func CheckChannel(channel string) error {
+	signal, err := windows.CreateEvent(nil, 0, 0, nil)
+	if err != nil {
+		return err
+	}
+	defer windows.CloseHandle(signal)
+	query := "*"
+	if strings.EqualFold(channel, "Security") {
+		query = securityQuery
+	}
+	sub, err := subscribe(signal, channel, query, 0, evtSubscribeToFutureEvents)
+	if err != nil {
+		return err
+	}
+	evtClose(sub)
+	return nil
 }
 
 func bookmarkPath(dataDir, channel string) string {
@@ -78,7 +135,7 @@ func bookmarkPath(dataDir, channel string) string {
 	return filepath.Join(dataDir, "bookmarks", safe+".xml")
 }
 
-func followChannel(ctx context.Context, channel, dataDir string, sink model.Sink) error {
+func followChannel(ctx context.Context, channel, dataDir string, sink model.Sink, ready func()) error {
 	query := "*"
 	if strings.EqualFold(channel, "Security") {
 		query = securityQuery
@@ -93,26 +150,30 @@ func followChannel(ctx context.Context, channel, dataDir string, sink model.Sink
 	_ = os.MkdirAll(filepath.Dir(bmFile), 0o700)
 
 	bookmark, _ := createBookmark("")
-	if saved, err := os.ReadFile(bmFile); err == nil && len(saved) > 0 {
-		if b, err := createBookmark(string(saved)); err == nil {
-			evtClose(bookmark)
-			bookmark = b
-		}
-	}
 	defer func() { evtClose(bookmark) }()
 
-	sub, err := subscribe(signal, channel, query, bookmark, evtSubscribeStartAfterBookmark|evtSubscribeStrict)
-	if err != nil {
-		// No usable bookmark (first run, or the log was cleared): follow new events only.
-		fresh, _ := createBookmark("")
-		evtClose(bookmark)
-		bookmark = fresh
-		sub, err = subscribe(signal, channel, query, 0, evtSubscribeToFutureEvents)
-		if err != nil {
-			return err
+	// Resume after the saved position only when one exists. A first run follows new events only
+	// (never replays years of history).
+	var sub uintptr
+	if saved, rerr := os.ReadFile(bmFile); rerr == nil && len(saved) > 0 {
+		if b, berr := createBookmark(string(saved)); berr == nil {
+			if s, serr := subscribe(signal, channel, query, b, evtSubscribeStartAfterBookmark|evtSubscribeStrict); serr == nil {
+				evtClose(bookmark)
+				bookmark, sub = b, s
+			} else {
+				evtClose(b) // stale bookmark (log cleared or rotated)
+			}
 		}
 	}
+	if sub == 0 {
+		s, serr := subscribe(signal, channel, query, 0, evtSubscribeToFutureEvents)
+		if serr != nil {
+			return serr
+		}
+		sub = s
+	}
 	defer evtClose(sub)
+	ready()
 
 	handles := make([]uintptr, 64)
 	for ctx.Err() == nil {

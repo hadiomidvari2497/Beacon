@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\DeviceController;
 use App\Http\Controllers\Api\EventController;
 use App\Http\Controllers\Api\HealthController;
 use App\Http\Controllers\Api\IngestStatusController;
+use App\Http\Controllers\Api\NetworkAnalyticsController;
 use App\Http\Controllers\Api\RemoteAgentInstallationController;
 use App\Http\Controllers\Api\SourceController;
 use Illuminate\Support\Facades\Route;
@@ -29,6 +30,7 @@ Route::middleware('auth.api')->group(function (): void {
             ->where('file', '[A-Za-z0-9._-]+')
             ->name('api.agents.download');
         Route::get('/events', [EventController::class, 'index'])->name('api.events.index');
+        Route::get('/analytics/network', NetworkAnalyticsController::class)->name('api.analytics.network');
         Route::get('/events/{event}', [EventController::class, 'show'])
             ->whereNumber('event')
             ->name('api.events.show');

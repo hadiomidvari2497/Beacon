@@ -70,3 +70,57 @@ func TestAccessNames(t *testing.T) {
 		t.Fatalf("got %s", got)
 	}
 }
+
+func ev4(t *testing.T, x string) map[string]any {
+	t.Helper()
+	e, err := Parse(x)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e.Data
+}
+
+func TestRemoteDesktopEventsAreNormalized(t *testing.T) {
+	// Security 4625 failed RDP logon
+	failed := `<Event><System><Provider Name="Microsoft-Windows-Security-Auditing"/><EventID>4625</EventID><Level>0</Level><Keywords>0x8010000000000000</Keywords>
+<TimeCreated SystemTime="2026-12-08T09:30:00Z"/><EventRecordID>1</EventRecordID><Channel>Security</Channel><Computer>SRV-01</Computer></System>
+<EventData><Data Name="TargetUserName">admin</Data><Data Name="TargetDomainName">ACME</Data><Data Name="LogonType">10</Data><Data Name="IpAddress">10.1.1.9</Data></EventData></Event>`
+	d := ev4(t, failed)
+	if d["activity"] != "rdp_failed" || d["peer_ip"] != "10.1.1.9" || d["port"] != 3389 || d["actor"] != `ACME\admin` {
+		t.Fatalf("%v", d)
+	}
+
+	// Local session manager 21: session logon succeeded
+	lsm := `<Event><System><Provider Name="Microsoft-Windows-TerminalServices-LocalSessionManager"/><EventID>21</EventID><Level>4</Level><Keywords>0x1000000000000000</Keywords>
+<TimeCreated SystemTime="2026-12-08T09:31:00Z"/><EventRecordID>2</EventRecordID><Channel>Microsoft-Windows-TerminalServices-LocalSessionManager/Operational</Channel><Computer>SRV-01</Computer></System>
+<UserData><EventXML xmlns="Event_NS"><User>ACME\\sara</User><SessionID>3</SessionID><Address>10.1.1.20</Address></EventXML></UserData></Event>`
+	e, _ := Parse(lsm)
+	if e.Data["activity"] != "rdp_session" || e.Data["peer_ip"] != "10.1.1.20" || !strings.Contains(e.Message, "Remote Desktop session logon") {
+		t.Fatalf("%v %s", e.Data, e.Message)
+	}
+	if e.Category != "rdp" {
+		t.Fatalf("category %s", e.Category)
+	}
+
+	// Remote connection manager 1149: authentication succeeded
+	rcm := `<Event><System><Provider Name="Microsoft-Windows-TerminalServices-RemoteConnectionManager"/><EventID>1149</EventID><Level>4</Level><Keywords>0x4000000000000000</Keywords>
+<TimeCreated SystemTime="2026-12-08T09:30:30Z"/><EventRecordID>3</EventRecordID><Channel>Microsoft-Windows-TerminalServices-RemoteConnectionManager/Operational</Channel><Computer>SRV-01</Computer></System>
+<UserData><EventXML xmlns="Event_NS"><Param1>sara</Param1><Param2>ACME</Param2><Param3>10.1.1.20</Param3></EventXML></UserData></Event>`
+	e, _ = Parse(rcm)
+	if e.Data["activity"] != "rdp_auth" || e.Data["actor"] != `ACME\sara` {
+		t.Fatalf("%v", e.Data)
+	}
+}
+
+func TestLocalLogonHasNoPeer(t *testing.T) {
+	x := `<Event><System><Provider Name="Microsoft-Windows-Security-Auditing"/><EventID>4624</EventID><Level>0</Level><Keywords>0x8020000000000000</Keywords>
+<TimeCreated SystemTime="2026-12-08T09:30:00Z"/><EventRecordID>1</EventRecordID><Channel>Security</Channel><Computer>PC</Computer></System>
+<EventData><Data Name="TargetUserName">ali</Data><Data Name="TargetDomainName">PC</Data><Data Name="LogonType">2</Data><Data Name="IpAddress">127.0.0.1</Data></EventData></Event>`
+	d := ev4(t, x)
+	if d["activity"] != "logon" {
+		t.Fatalf("%v", d)
+	}
+	if _, has := d["peer_ip"]; has {
+		t.Fatalf("loopback must not be reported as a peer: %v", d)
+	}
+}

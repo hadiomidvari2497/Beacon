@@ -283,8 +283,9 @@ func (c *Client) Heartbeat(ctx context.Context, deviceID int64) (string, error) 
 // SendEvents uploads a batch. nil means the server stored it.
 func (c *Client) SendEvents(ctx context.Context, deviceID int64, events []model.Event) error {
 	var errOut struct {
-		Status  string `json:"status"`
-		Message string `json:"message"`
+		Status  string              `json:"status"`
+		Message string              `json:"message"`
+		Errors  map[string][]string `json:"errors"`
 	}
 	code, err := c.postDecode(ctx, fmt.Sprintf("/api/devices/%d/events", deviceID),
 		map[string]any{"events": events}, nil, &errOut)
@@ -299,7 +300,14 @@ func (c *Client) SendEvents(ctx context.Context, deviceID int64, events []model.
 	case code == http.StatusUnauthorized:
 		return ErrUnauthorized
 	case code == http.StatusUnprocessableEntity || code == http.StatusRequestEntityTooLarge:
-		return &RejectedError{Code: code, Message: errOut.Message}
+		msg := errOut.Message
+		for field, problems := range errOut.Errors {
+			if len(problems) > 0 {
+				msg = field + ": " + problems[0]
+				break
+			}
+		}
+		return &RejectedError{Code: code, Message: msg}
 	default:
 		return fmt.Errorf("server answered HTTP %d", code)
 	}

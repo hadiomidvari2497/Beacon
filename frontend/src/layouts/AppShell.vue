@@ -42,6 +42,7 @@ const groups = computed<NavGroup[]>(() =>
       items: [
         { to: '/', label: 'nav.dashboard', icon: 'pi-th-large' },
         { to: '/events', label: 'nav.explorer', icon: 'pi-list' },
+        { to: '/network', label: 'nav.network', icon: 'pi-sitemap' },
       ] as NavItem[],
     },
     {
