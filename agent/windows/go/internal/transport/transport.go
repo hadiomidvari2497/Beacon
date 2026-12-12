@@ -260,13 +260,13 @@ func (c *Client) postDecode(ctx context.Context, path string, body, out, errOut 
 }
 
 // Heartbeat tells the server the agent is alive and returns the enrollment status.
-func (c *Client) Heartbeat(ctx context.Context, deviceID int64) (string, error) {
+func (c *Client) Heartbeat(ctx context.Context, deviceID int64, health map[string]any) (string, error) {
 	var out struct {
 		EnrollmentStatus string `json:"enrollment_status"`
 	}
 	var errOut struct{}
 	code, err := c.postDecode(ctx, fmt.Sprintf("/api/devices/%d/heartbeat", deviceID),
-		map[string]string{"agent_version": c.Version}, &out, &errOut)
+		map[string]any{"agent_version": c.Version, "health": health}, &out, &errOut)
 	if err != nil {
 		return "", err
 	}

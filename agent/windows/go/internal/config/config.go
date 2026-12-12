@@ -23,6 +23,7 @@ type Config struct {
 	FileMonitor    *bool    `json:"file_monitor,omitempty"`
 	ProcessMonitor *bool    `json:"process_monitor,omitempty"`
 	ProcessAudit   bool     `json:"process_audit,omitempty"` // Windows logs process creation (event 4688), so the polling fallback is off
+	AuditEnforce   bool     `json:"audit_enforce,omitempty"` // keep the Windows audit policy switched on and report when it was changed
 	AuditFolders   bool     `json:"audit_folders,omitempty"` // keep folder audit rules (SACLs) applied to watched folders
 	NetworkMonitor *bool    `json:"network_monitor,omitempty"`
 	DriveMonitor   *bool    `json:"drive_monitor,omitempty"`

@@ -302,3 +302,21 @@ func (s *Spool) Close() error {
 	}
 	return nil
 }
+
+// Backlog returns how many bytes of spooled segments exist on disk (roughly: events waiting to
+// be delivered, plus the unacknowledged part of the current segment).
+func (s *Spool) Backlog() int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	seqs, err := s.segments()
+	if err != nil {
+		return 0
+	}
+	var total int64
+	for _, q := range seqs {
+		if st, err := os.Stat(s.segPath(q)); err == nil {
+			total += st.Size()
+		}
+	}
+	return total
+}

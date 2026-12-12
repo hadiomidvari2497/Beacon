@@ -260,3 +260,24 @@ func AuditLacksFailure(setting string) bool {
 	s := strings.ToLower(setting)
 	return AuditOff(s) || (strings.Contains(s, "success") && !strings.Contains(s, "failure"))
 }
+
+// EnforceAudit re-applies the audit categories Beacon needs and returns what had been changed
+// since the last look (for example someone turned "Logon: failure" off). It compares the policy
+// text before and after instead of interpreting it, so it works on any Windows display language.
+func EnforceAudit() (changed []string, summary map[string]string) {
+	before := map[string]string{}
+	for _, a := range AuditSummary() {
+		before[a.Name] = a.Setting
+	}
+	for _, c := range auditSubcategories {
+		_, _ = run(30*time.Second, "auditpol", "/set", "/subcategory:"+c.id+auditGUIDSuffix, "/success:enable", "/failure:enable")
+	}
+	summary = map[string]string{}
+	for _, a := range AuditSummary() {
+		summary[a.Name] = a.Setting
+		if old, ok := before[a.Name]; ok && old != a.Setting {
+			changed = append(changed, fmt.Sprintf("%s: %q -> %q", a.Name, old, a.Setting))
+		}
+	}
+	return changed, summary
+}

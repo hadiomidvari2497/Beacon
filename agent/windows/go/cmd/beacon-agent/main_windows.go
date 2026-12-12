@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -22,6 +23,8 @@ import (
 	"beaconagent/internal/agent"
 	"beaconagent/internal/collector"
 	"beaconagent/internal/config"
+	"beaconagent/internal/health"
+	"beaconagent/internal/liveness"
 	"beaconagent/internal/model"
 	"beaconagent/internal/platform"
 	"beaconagent/internal/spool"
@@ -135,15 +138,40 @@ func runAgent(ctx context.Context) {
 
 	client := transport.New(cfg.ServerURL, token, version, cfg.TLSPinSHA256)
 	logf := log.Printf
+	hs := health.New()
+	hs.Set("started_at", time.Now().UTC().Format(time.RFC3339))
+	alivePath := filepath.Join(platform.DataDir(), "alive")
+	// Read the previous run's marker now: the liveness collector below overwrites it.
+	previousGap, hadGap := liveness.Check(alivePath, time.Now())
 
 	var collectors []agent.Collector
-	collectors = append(collectors, func(_ context.Context, sink model.Sink) {
+	collectors = append(collectors, func(ctx context.Context, sink model.Sink) {
 		sink(model.Event{Severity: model.SevNotice, Category: "agent",
 			Message: fmt.Sprintf("Beacon Agent %s started on %s (%s)", version, platform.Hostname(), platform.OSVersion()),
 			Data:    map[string]any{"action": "agent_start", "version": version}})
-		reportAuditPolicy(sink)
+		if hadGap {
+			reportDowntime(previousGap, sink)
+		}
+		if cfg.AuditEnforce {
+			go auditGuard(ctx, hs, sink)
+		} else {
+			reportAuditPolicy(sink, hs)
+		}
 	})
-	collectors = append(collectors, collector.EventLog(cfg.EffectiveChannels(), platform.DataDir(), logf))
+	collectors = append(collectors, func(ctx context.Context, _ model.Sink) {
+		t := time.NewTicker(time.Minute)
+		defer t.Stop()
+		for {
+			liveness.Touch(alivePath, time.Now())
+			select {
+			case <-ctx.Done():
+				liveness.MarkStopped(alivePath, time.Now())
+				return
+			case <-t.C:
+			}
+		}
+	})
+	collectors = append(collectors, collector.EventLog(cfg.EffectiveChannels(), platform.DataDir(), logf, hs))
 
 	if config.On(cfg.FileMonitor) {
 		collectors = append(collectors, fileCollector(cfg, logf))
@@ -155,7 +183,7 @@ func runAgent(ctx context.Context) {
 		collectors = append(collectors, collector.Processes())
 	}
 
-	a := agent.New(agent.Options{Client: client, DeviceID: cfg.DeviceID, Spool: sp, Logf: logf, Collectors: collectors})
+	a := agent.New(agent.Options{Client: client, DeviceID: cfg.DeviceID, Spool: sp, Logf: logf, Collectors: collectors, Health: hs.Snapshot})
 	log.Printf("Beacon Agent %s running; server %s, device %d", version, cfg.ServerURL, cfg.DeviceID)
 	a.Run(ctx)
 	log.Printf("Beacon Agent stopped")
@@ -163,7 +191,7 @@ func runAgent(ctx context.Context) {
 
 // reportAuditPolicy tells the server which Windows audit categories are really on, because a
 // category that is off silently produces no events (for example no "failed sign-in" records).
-func reportAuditPolicy(sink model.Sink) {
+func reportAuditPolicy(sink model.Sink, hs *health.Store) {
 	settings := platform.AuditSummary()
 	if len(settings) == 0 {
 		return
@@ -187,6 +215,8 @@ func reportAuditPolicy(sink model.Sink) {
 		sev = model.SevWarning
 		msg = "Windows audit policy check: NOT audited on this PC: " + strings.Join(gaps, ", ") + ". These events will be missing until auditing is enabled (re-run the installer with detailed auditing ticked)."
 	}
+	hs.Set("audit", policy)
+	hs.Set("audit_gaps", gaps)
 	sink(model.Event{Severity: sev, Category: "agent", Message: msg, Data: map[string]any{"action": "audit_check", "audit": policy}})
 }
 
@@ -351,6 +381,7 @@ func cmdInstall(args []string) int {
 			}
 		}
 		cfg.AuditFolders = true
+		cfg.AuditEnforce = true
 	}
 
 	if err := cfg.Save(configPath()); err != nil {
@@ -407,7 +438,7 @@ func cmdStatus() int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	st, err := transport.New(cfg.ServerURL, token, version, cfg.TLSPinSHA256).Heartbeat(ctx, cfg.DeviceID)
+	st, err := transport.New(cfg.ServerURL, token, version, cfg.TLSPinSHA256).Heartbeat(ctx, cfg.DeviceID, nil)
 	switch {
 	case err == nil:
 		fmt.Println("Approval:", st)
@@ -463,4 +494,50 @@ func cmdDiagnose() int {
 		}
 	}
 	return exitOK
+}
+
+// reportDowntime says when the agent was not running, so a stopped service or a PC that was
+// switched off shows up as a gap instead of looking like "nothing happened".
+func reportDowntime(gap liveness.Gap, sink model.Sink) {
+	sev, why := model.SevWarning, "it stopped unexpectedly (crash, power loss or the process was killed)"
+	if gap.Clean {
+		sev, why = model.SevNotice, "the service was stopped"
+	}
+	sink(model.Event{Severity: sev, Category: "agent",
+		Message: fmt.Sprintf("Beacon Agent was not running from %s to %s: %s. Nothing was recorded in that period.",
+			gap.From.Local().Format("2006-01-02 15:04"), gap.To.Local().Format("2006-01-02 15:04"), why),
+		Data: map[string]any{"action": "agent_gap", "from": gap.From.Format(time.RFC3339), "to": gap.To.Format(time.RFC3339), "clean": gap.Clean}})
+}
+
+// auditGuard keeps the Windows audit policy on. The first pass fixes what an earlier change broke;
+// later passes report anyone switching it off again, which is itself a security signal.
+func auditGuard(ctx context.Context, hs *health.Store, sink model.Sink) {
+	first := true
+	for {
+		changed, summary := platform.EnforceAudit()
+		hs.Set("audit", summary)
+		var gaps []string
+		for name, setting := range summary {
+			if platform.AuditLacksFailure(setting) {
+				gaps = append(gaps, name)
+			}
+		}
+		sort.Strings(gaps)
+		hs.Set("audit_gaps", gaps)
+		hs.Set("audit_enforced_at", time.Now().UTC().Format(time.RFC3339))
+		if len(changed) > 0 {
+			msg := "Windows audit policy had been changed and Beacon switched it back on: "
+			if first {
+				msg = "Windows audit policy was not fully enabled at start-up; Beacon switched it on: "
+			}
+			sink(model.Event{Severity: model.SevWarning, Category: "agent", Message: msg + strings.Join(changed, "; "),
+				Data: map[string]any{"action": "audit_restored", "changes": changed}})
+		}
+		first = false
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(10 * time.Minute):
+		}
+	}
 }

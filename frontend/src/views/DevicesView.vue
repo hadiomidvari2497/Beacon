@@ -503,7 +503,10 @@ onMounted(load)
         </Column>
         <Column field="name" :header="t('dev.col.name')" sortable>
           <template #body="{ data }">
-            <div class="font-semibold">{{ data.name }}</div>
+            <div class="flex items-center gap-1.5 font-semibold">
+              {{ data.name }}
+              <i v-if="data.health_issues?.length" class="pi pi-exclamation-triangle text-xs text-(--sev-warning)" :title="t('dev.health.title')" :aria-label="t('dev.health.title')" />
+            </div>
             <div class="text-xs text-(--app-muted)">{{ data.platform }}</div>
           </template>
         </Column>
@@ -728,6 +731,31 @@ onMounted(load)
             <dd class="mono ltr-text truncate text-xs" :title="detail.uuid">{{ detail.uuid }}</dd>
           </div>
         </dl>
+
+        <section v-if="detail.availability_method !== 'icmp'">
+          <h3 class="mb-2 font-bold">{{ t('dev.health.title') }}</h3>
+          <p v-if="!detail.agent_health" class="text-(--app-muted)">{{ t('dev.health.none') }}</p>
+          <template v-else>
+            <ul v-if="detail.health_issues?.length" class="flex flex-col gap-2">
+              <li v-for="issue in detail.health_issues" :key="issue" class="flex items-start gap-2 rounded-lg border border-(--sev-warning)/35 bg-(--sev-warning)/10 px-3 py-2 text-sm">
+                <i class="pi pi-exclamation-triangle mt-0.5 text-(--sev-warning)" aria-hidden="true" />
+                <span>{{ t(`dev.health.issue.${issue}` as MessageKey) }}</span>
+              </li>
+            </ul>
+            <p v-else class="flex items-center gap-2"><i class="pi pi-check-circle text-(--ok)" aria-hidden="true" />{{ t('dev.health.ok') }}</p>
+            <dl class="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
+              <div v-if="detail.agent_health.channels_active !== undefined">
+                <dt class="text-xs text-(--app-muted)">{{ t('dev.health.channels') }}</dt>
+                <dd class="num">{{ n(Number(detail.agent_health.channels_active)) }}</dd>
+              </div>
+              <div v-if="detail.agent_health.spool_bytes !== undefined">
+                <dt class="text-xs text-(--app-muted)">{{ t('dev.health.spool') }}</dt>
+                <dd class="num">{{ n(Math.round(Number(detail.agent_health.spool_bytes) / 1024)) }} KB</dd>
+              </div>
+            </dl>
+            <p v-if="detail.agent_health_at" class="mt-2 text-xs text-(--app-muted)">{{ t('dev.health.reported', { when: ago(detail.agent_health_at) }) }}</p>
+          </template>
+        </section>
 
         <section>
           <h3 class="mb-2 font-bold">{{ t('dev.detail.sources') }}</h3>

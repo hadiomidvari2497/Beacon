@@ -61,7 +61,7 @@ func TestEnrollHeartbeatAndSend(t *testing.T) {
 	}
 
 	c.Token = res.AgentToken
-	st, err := c.Heartbeat(context.Background(), 7)
+	st, err := c.Heartbeat(context.Background(), 7, map[string]any{"spool_bytes": 0})
 	if err != nil || st != "approved" || gotToken != "tok" {
 		t.Fatalf("heartbeat: %q %v token=%q", st, err, gotToken)
 	}
