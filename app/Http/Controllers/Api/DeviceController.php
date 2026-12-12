@@ -109,12 +109,20 @@ class DeviceController
         $device = $request->attributes->get('beaconDevice');
         $data = $request->validate([
             'agent_version' => ['sometimes', 'nullable', 'string', 'max:50'],
+            'health' => ['sometimes', 'nullable', 'array'],
         ]);
+
+        $health = $data['health'] ?? null;
+        // Health is a small status snapshot; anything large is not from our agent and is ignored.
+        if ($health !== null && strlen((string) json_encode($health)) > 16000) {
+            $health = null;
+        }
 
         $device->forceFill([
             'last_seen_at' => now(),
             'ip_address' => $request->ip(),
             'agent_version' => $data['agent_version'] ?? $device->agent_version,
+            ...($health !== null ? ['agent_health' => $health, 'agent_health_at' => now()] : []),
         ])->save();
 
         return response()->json([

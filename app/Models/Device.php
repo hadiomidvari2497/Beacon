@@ -11,12 +11,12 @@ class Device extends Model
         'uuid', 'name', 'hostname', 'platform', 'ip_address',
         'agent_version', 'agent_token_hash', 'metadata', 'last_seen_at', 'disabled_at',
         'availability_method', 'last_probe_at', 'last_probe_success_at',
-        'enrollment_status', 'machine_id', 'enrolled_at',
+        'enrollment_status', 'machine_id', 'enrolled_at', 'agent_health', 'agent_health_at',
     ];
 
     protected $hidden = ['agent_token_hash'];
 
-    protected $appends = ['status'];
+    protected $appends = ['status', 'health_issues'];
 
     protected function casts(): array
     {
@@ -27,12 +27,43 @@ class Device extends Model
             'last_probe_at' => 'datetime',
             'last_probe_success_at' => 'datetime',
             'enrolled_at' => 'datetime',
+            'agent_health' => 'array',
+            'agent_health_at' => 'datetime',
         ];
     }
 
     public function sources(): HasMany
     {
         return $this->hasMany(Source::class);
+    }
+
+    /**
+     * Problems an agent reported about itself that mean events may be missing.
+     *
+     * @return list<string>
+     */
+    public function getHealthIssuesAttribute(): array
+    {
+        $h = $this->agent_health;
+        if (! is_array($h)) {
+            return [];
+        }
+
+        $issues = [];
+        if (! empty($h['audit_gaps'])) {
+            $issues[] = 'audit_off';
+        }
+        if (! empty($h['channels_failed']) || ! empty($h['channels_stopped'])) {
+            $issues[] = 'channels_failed';
+        }
+        if (($h['spool_bytes'] ?? 0) > 50 * 1024 * 1024) {
+            $issues[] = 'backlog';
+        }
+        if (($h['dropped_total'] ?? 0) > 0) {
+            $issues[] = 'dropped';
+        }
+
+        return $issues;
     }
 
     public function getStatusAttribute(): string

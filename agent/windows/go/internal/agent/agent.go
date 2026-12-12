@@ -30,14 +30,17 @@ type Options struct {
 	Heartbeat   time.Duration
 	PendingWait time.Duration
 	Collectors  []Collector
+	// Health returns extra health values to include in each heartbeat (may be nil).
+	Health func() map[string]any
 }
 
 // Agent moves events from collectors to the server.
 type Agent struct {
-	o       Options
-	queue   chan model.Event
-	dropped atomic.Int64
-	wg      sync.WaitGroup
+	o            Options
+	queue        chan model.Event
+	dropped      atomic.Int64
+	droppedTotal atomic.Int64
+	wg           sync.WaitGroup
 }
 
 // New builds an agent with sensible defaults.
@@ -68,6 +71,7 @@ func (a *Agent) Sink(e model.Event) {
 	case a.queue <- e:
 	default:
 		a.dropped.Add(1)
+		a.droppedTotal.Add(1)
 	}
 }
 
@@ -153,7 +157,7 @@ func (a *Agent) sender(ctx context.Context) {
 	for ctx.Err() == nil {
 		if time.Since(lastBeat) >= a.o.Heartbeat {
 			lastBeat = time.Now()
-			if _, err := a.o.Client.Heartbeat(ctx, a.o.DeviceID); err != nil && !errors.Is(err, context.Canceled) {
+			if _, err := a.o.Client.Heartbeat(ctx, a.o.DeviceID, a.healthSnapshot()); err != nil && !errors.Is(err, context.Canceled) {
 				a.o.Logf("heartbeat: %v", err)
 			}
 		}
@@ -261,4 +265,18 @@ func truncate(s string, n int) string {
 		return s
 	}
 	return s[:n] + "…"
+}
+
+// healthSnapshot is what each heartbeat reports about the agent itself.
+func (a *Agent) healthSnapshot() map[string]any {
+	h := map[string]any{}
+	if a.o.Health != nil {
+		for k, v := range a.o.Health() {
+			h[k] = v
+		}
+	}
+	h["spool_bytes"] = a.o.Spool.Backlog()
+	h["queued_in_memory"] = len(a.queue)
+	h["dropped_total"] = a.droppedTotal.Load()
+	return h
 }

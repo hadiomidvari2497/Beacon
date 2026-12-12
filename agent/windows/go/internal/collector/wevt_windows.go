@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"unicode/utf16"
 	"unsafe"
@@ -17,6 +18,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"beaconagent/internal/eventfmt"
+	"beaconagent/internal/health"
 	"beaconagent/internal/model"
 )
 
@@ -47,12 +49,14 @@ const securityQuery = `*[System[(EventID != 4656 and EventID != 4658 and EventID
 
 // EventLog forwards the configured Windows Event Log channels. Each channel keeps a bookmark on
 // disk, so after a restart or reboot it resumes exactly where it stopped.
-func EventLog(channels []string, dataDir string, logf func(string, ...any)) func(context.Context, model.Sink) {
+func EventLog(channels []string, dataDir string, logf func(string, ...any), hs *health.Store) func(context.Context, model.Sink) {
 	return func(ctx context.Context, sink model.Sink) {
 		type result struct {
 			channel string
 			err     error // nil: subscribed and running
 		}
+		var stopMu sync.Mutex
+		var stopped []string
 		started := make(chan result, len(channels))
 		done := make(chan struct{}, len(channels))
 		for _, ch := range channels {
@@ -71,6 +75,12 @@ func EventLog(channels []string, dataDir string, logf func(string, ...any)) func
 						started <- result{channel: ch, err: err}
 					}
 					logf("event log channel %q stopped: %v", ch, err)
+					if !errors.Is(err, errChannelNotFound) && ctx.Err() == nil {
+						stopMu.Lock()
+						stopped = append(stopped, ch)
+						hs.Set("channels_stopped", append([]string(nil), stopped...))
+						stopMu.Unlock()
+					}
 					if !errors.Is(err, errChannelNotFound) && ctx.Err() == nil { // missing optional channels are normal
 						sink(model.Event{Severity: model.SevWarning, Category: "agent",
 							Message: fmt.Sprintf("Event log channel %q is not being collected: %v", ch, err)})
@@ -92,6 +102,9 @@ func EventLog(channels []string, dataDir string, logf func(string, ...any)) func
 				failed = append(failed, fmt.Sprintf("%s (%v)", r.channel, r.err))
 			}
 		}
+		hs.Set("channels_active", len(active))
+		hs.Set("channels_not_present", missing)
+		hs.Set("channels_failed", failed)
 		sev := model.SevInfo
 		if len(failed) > 0 {
 			sev = model.SevWarning

@@ -34,6 +34,9 @@ export interface DeviceRow {
   availability_method?: 'agent' | 'icmp'
   enrollment_status?: 'pending' | 'approved'
   agent_version: string | null
+  agent_health?: Record<string, unknown> | null
+  agent_health_at?: string | null
+  health_issues?: string[]
   status: DeviceStatus
   last_seen_at: string | null
   disabled_at: string | null

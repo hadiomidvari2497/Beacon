@@ -27,6 +27,12 @@ It does **not** record keystrokes, screen contents, the clipboard, webcam/microp
 
 Events carry structured fields (`activity`, `peer_ip`, `port`, `actor`) that the server stores in indexed columns. The **Network activity** page (`GET /api/analytics/network?hours=24`) uses them to show Remote Desktop connections per source → destination → user, failed sign-ins by user and computer, and the busiest network peers. One Remote Desktop connection raises several events; it is counted once. Install the agent on every machine you want covered: a connection is only visible if the destination (or source, for outbound traffic) runs the agent.
 
+### Agent health
+
+Every heartbeat (once a minute) carries a small health report: how many event log channels are being read, which failed, which audit categories are off, the size of the offline queue and any dropped events. The device list shows a warning icon for computers with a problem, and the device drawer explains it.
+
+With detailed auditing ticked at install time, the agent also **keeps the Windows audit policy on**: every 10 minutes it re-applies it, and if someone had switched it off it records a warning ("audit policy had been changed and Beacon switched it back on"). If the agent was not running (service stopped, crash, power loss) for more than 5 minutes, the next start records the gap, so missing time is visible rather than looking like quiet time.
+
 ### How file operations are detected
 
 * A file-system watcher reports create / modify / delete / rename for the watched folders and for every USB drive while it is connected. Modify bursts are merged into one event.
