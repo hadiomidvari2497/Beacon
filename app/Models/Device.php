@@ -53,7 +53,7 @@ class Device extends Model
         if (! empty($h['audit_gaps'])) {
             $issues[] = 'audit_off';
         }
-        if (! empty($h['channels_failed']) || ! empty($h['channels_stopped'])) {
+        if (! empty($h['channels_failed']) || ! empty($h['channels_stopped']) || ($h['log_source'] ?? null) === 'none') {
             $issues[] = 'channels_failed';
         }
         if (($h['spool_bytes'] ?? 0) > 50 * 1024 * 1024) {

@@ -104,3 +104,28 @@ func (c *Config) Save(path string) error {
 	}
 	return os.Rename(tmp, path)
 }
+
+// DefaultLinuxWatchPaths are the folders watched on Linux when none are configured: home
+// directories, system configuration and common web and service roots. Missing ones are skipped.
+var DefaultLinuxWatchPaths = []string{"/home", "/root", "/etc", "/srv", "/var/www", "/opt"}
+
+// DefaultLinuxExcludes are noisy paths on Linux (case-insensitive globs, * matches anything).
+var DefaultLinuxExcludes = []string{
+	"*.swp", "*.swx", "*~", "*.tmp", "*/.cache/*", "*/.mozilla/*", "*/.config/google-chrome/*",
+	"*/.config/chromium/*", "*/.local/share/trash/*", "*/node_modules/*", "*/.git/*",
+	"/var/lib/beacon-agent/*", "/opt/beacon-agent/*", "/etc/mtab", "/etc/resolv.conf",
+	"/etc/.pwd.lock", "*/.xsession-errors*", "*/.viminfo", "*/.bash_history", "*/.lesshst",
+}
+
+// EffectiveLinuxWatchPaths returns the configured watch paths or the Linux defaults.
+func (c *Config) EffectiveLinuxWatchPaths() []string {
+	if len(c.WatchPaths) > 0 {
+		return c.WatchPaths
+	}
+	return DefaultLinuxWatchPaths
+}
+
+// EffectiveLinuxExcludes returns the Linux defaults plus the configured exclusions.
+func (c *Config) EffectiveLinuxExcludes() []string {
+	return append(append([]string{}, DefaultLinuxExcludes...), c.ExcludeGlobs...)
+}

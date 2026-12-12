@@ -8,6 +8,8 @@ const { t } = useLocale()
 const downloading = ref('')
 const error = ref('')
 const copied = ref(false)
+const host = typeof window === 'undefined' ? 'BEACON_HOST' : window.location.host
+const installCommand = `curl -fsSL ${window.location.protocol}//${host}/api/agent/download/install.sh | sudo bash -s -- --server ${host}`
 
 async function download(file: string) {
   downloading.value = file
@@ -22,9 +24,8 @@ async function download(file: string) {
 }
 
 async function copyCommand() {
-  const command = 'sudo bash ./install.sh --url https://BEACON_HOST --device-id DEVICE_ID --token DEVICE_TOKEN'
   try {
-    await navigator.clipboard.writeText(command)
+    await navigator.clipboard.writeText(installCommand)
     copied.value = true
   } catch {
     error.value = t('agents.downloadError')
@@ -61,7 +62,6 @@ async function copyCommand() {
 
       <div class="flex flex-wrap gap-2">
         <Button :label="t('agents.downloadInstaller')" icon="pi pi-download" :loading="downloading === 'install.sh'" :disabled="!!downloading" @click="download('install.sh')" />
-        <Button :label="t('agents.downloadService')" icon="pi pi-download" severity="secondary" outlined :loading="downloading === 'beacon-agent.sh'" :disabled="!!downloading" @click="download('beacon-agent.sh')" />
         <Button :label="t('agents.downloadUninstaller')" icon="pi pi-download" severity="secondary" outlined :loading="downloading === 'uninstall.sh'" :disabled="!!downloading" @click="download('uninstall.sh')" />
       </div>
     </section>
@@ -74,7 +74,7 @@ async function copyCommand() {
         <li>{{ t('agents.installStep3') }}</li>
       </ol>
       <div class="rounded-lg border border-(--app-border) bg-(--app-panel) p-3">
-        <code dir="ltr" class="block overflow-x-auto whitespace-nowrap text-xs">sudo bash ./install.sh --url https://BEACON_HOST --device-id DEVICE_ID --token DEVICE_TOKEN</code>
+        <code dir="ltr" class="block overflow-x-auto whitespace-nowrap text-xs">{{ installCommand }}</code>
         <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
           <p class="text-xs text-(--app-muted)">{{ t('agents.commandNote') }}</p>
           <Button :label="copied ? t('agents.copied') : t('agents.copyCommand')" icon="pi pi-copy" severity="secondary" text size="small" @click="copyCommand" />
