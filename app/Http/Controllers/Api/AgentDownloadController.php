@@ -11,8 +11,10 @@ class AgentDownloadController
     {
         $downloads = [
             'install.sh' => 'agent/linux/install.sh',
-            'beacon-agent.sh' => 'agent/linux/beacon-agent.sh',
             'uninstall.sh' => 'agent/linux/uninstall.sh',
+            'beacon-agent-linux-amd64' => 'agent/linux/dist/beacon-agent-linux-amd64',
+            'beacon-agent-linux-arm64' => 'agent/linux/dist/beacon-agent-linux-arm64',
+            'SHA256SUMS' => 'agent/linux/dist/SHA256SUMS',
             'BeaconAgentSetup.exe' => 'agent/windows/dist/BeaconAgentSetup.exe',
         ];
 
@@ -24,6 +26,13 @@ class AgentDownloadController
 
         if (! is_file($path) || ! is_readable($path)) {
             throw new NotFoundHttpException;
+        }
+
+        if (str_starts_with($file, 'beacon-agent-linux-')) {
+            return response()->download($path, $file, [
+                'Content-Type' => 'application/octet-stream',
+                'X-Content-Type-Options' => 'nosniff',
+            ]);
         }
 
         if (str_ends_with($file, '.exe')) {

@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\EventController;
 use App\Http\Controllers\Api\HealthController;
 use App\Http\Controllers\Api\IngestStatusController;
 use App\Http\Controllers\Api\NetworkAnalyticsController;
+use App\Http\Controllers\Api\PublicAgentDownloadController;
 use App\Http\Controllers\Api\RemoteAgentInstallationController;
 use App\Http\Controllers\Api\SourceController;
 use Illuminate\Support\Facades\Route;
@@ -20,6 +21,11 @@ Route::get('/health/dependencies', [HealthController::class, 'dependencies'])
 Route::post('/auth/login', [AuthController::class, 'login'])
     ->middleware('throttle:6,1')
     ->name('api.auth.login');
+
+Route::get('/agent/download/{file}', PublicAgentDownloadController::class)
+    ->where('file', '[A-Za-z0-9._-]+')
+    ->middleware('throttle:60,1')
+    ->name('api.agent.download');
 
 Route::middleware('auth.api')->group(function (): void {
     Route::get('/auth/me', [AuthController::class, 'me'])->name('api.auth.me');

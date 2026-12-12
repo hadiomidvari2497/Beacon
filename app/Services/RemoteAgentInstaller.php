@@ -52,7 +52,6 @@ class RemoteAgentInstaller
 
             $files = [
                 'install.sh' => base_path('agent/linux/install.sh'),
-                'beacon-agent.sh' => base_path('agent/linux/beacon-agent.sh'),
             ];
 
             foreach ($files as $name => $localPath) {

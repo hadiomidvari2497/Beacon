@@ -31,5 +31,6 @@ data/
 backups/
 
 # Windows agent: vendored Go dependencies and the prebuilt installer are tracked on purpose
-!agent/windows/go/vendor/
+!agent/go/vendor/
 !agent/windows/dist/
+!agent/linux/dist/

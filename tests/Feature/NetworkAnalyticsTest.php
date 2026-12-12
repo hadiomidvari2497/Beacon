@@ -67,6 +67,26 @@ class NetworkAnalyticsTest extends TestCase
         $this->assertSame('hadi', $data['failed_logons'][0]['user']);
     }
 
+    public function test_ssh_sign_ins_are_grouped_per_source_and_user(): void
+    {
+        $this->event('ssh_logon', 'LNX-01', '10.0.0.9', 'hadi');
+        $this->event('ssh_logon', 'LNX-01', '10.0.0.9', 'hadi');
+        $this->event('ssh_failed', 'LNX-01', '10.0.0.9', 'hadi');
+        $this->event('ssh_failed', 'LNX-01', '10.9.9.9', 'root');
+        $this->event('ssh_logoff', 'LNX-01', '10.0.0.9', 'hadi');
+
+        $data = $this->withToken($this->tokenFor('viewer'))->getJson('/api/analytics/network')
+            ->assertOk()->json('data');
+
+        $this->assertSame(2, $data['summary']['ssh_connections']);
+        $this->assertSame(2, $data['summary']['ssh_failed']);
+        $this->assertSame(2, $data['summary']['failed_logons']);
+        $this->assertCount(2, $data['ssh']);
+        $this->assertSame('10.0.0.9', $data['ssh'][0]['source_ip']);
+        $this->assertSame(2, $data['ssh'][0]['connections']);
+        $this->assertSame(1, $data['ssh'][0]['failed']);
+    }
+
     public function test_talkers_show_direction_and_port(): void
     {
         $this->event('net_out', 'WS-01', '8.8.8.8', null, 443);

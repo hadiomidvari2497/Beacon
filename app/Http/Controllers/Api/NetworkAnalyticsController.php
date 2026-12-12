@@ -16,7 +16,9 @@ class NetworkAnalyticsController
 {
     private const RDP_ACTIVITIES = ['rdp_auth', 'rdp_session', 'rdp_logon', 'rdp_failed', 'rdp_reconnect', 'rdp_disconnect', 'rdp_logoff'];
 
-    private const FAILED_ACTIVITIES = ['logon_failed', 'rdp_failed'];
+    private const SSH_ACTIVITIES = ['ssh_logon', 'ssh_failed', 'ssh_logoff', 'ssh_lockout'];
+
+    private const FAILED_ACTIVITIES = ['logon_failed', 'rdp_failed', 'ssh_failed', 'sudo_failed', 'su_failed'];
 
     public function __invoke(Request $request): JsonResponse
     {
@@ -55,16 +57,39 @@ class NetworkAnalyticsController
         $rdp = array_values($rdp);
         usort($rdp, fn ($a, $b) => [$b['connections'] + $b['failed'], $b['last_at']] <=> [$a['connections'] + $a['failed'], $a['last_at']]);
 
+        $ssh = DB::table('log_events')
+            ->where('received_at', '>=', $from)
+            ->whereIn('activity', self::SSH_ACTIVITIES)
+            ->selectRaw('hostname, peer_ip, actor, activity, COUNT(*) as total, MAX(received_at) as last_at')
+            ->groupBy('hostname', 'peer_ip', 'actor', 'activity')
+            ->get()
+            ->groupBy(fn ($r) => implode('|', [$r->hostname, $r->peer_ip, $r->actor]))
+            ->map(function ($rows) {
+                $first = $rows->first();
+                $by = $rows->pluck('total', 'activity');
+
+                return [
+                    'host' => $first->hostname, 'source_ip' => $first->peer_ip, 'user' => $first->actor,
+                    'connections' => (int) ($by['ssh_logon'] ?? 0), 'failed' => (int) ($by['ssh_failed'] ?? 0),
+                    'last_at' => $rows->max('last_at'),
+                ];
+            })
+            ->filter(fn ($r) => $r['connections'] + $r['failed'] > 0)
+            ->sortByDesc(fn ($r) => [$r['connections'] + $r['failed'], $r['last_at']])
+            ->values()
+            ->take(100)
+            ->all();
+
         $failed = DB::table('log_events')
             ->where('received_at', '>=', $from)
             ->whereIn('activity', self::FAILED_ACTIVITIES)
-            ->selectRaw('hostname, peer_ip, actor, COUNT(*) as total, MAX(received_at) as last_at')
-            ->groupBy('hostname', 'peer_ip', 'actor')
+            ->selectRaw('hostname, peer_ip, actor, activity, COUNT(*) as total, MAX(received_at) as last_at')
+            ->groupBy('hostname', 'peer_ip', 'actor', 'activity')
             ->orderByDesc('total')
             ->limit(50)
             ->get()
             ->map(fn ($r) => [
-                'host' => $r->hostname, 'source_ip' => $r->peer_ip, 'user' => $r->actor,
+                'host' => $r->hostname, 'source_ip' => $r->peer_ip, 'user' => $r->actor, 'kind' => $r->activity,
                 'attempts' => (int) $r->total, 'last_at' => $r->last_at,
             ])->all();
 
@@ -84,6 +109,8 @@ class NetworkAnalyticsController
         $summary = [
             'rdp_connections' => array_sum(array_column($rdp, 'connections')),
             'rdp_failed' => array_sum(array_column($rdp, 'failed')),
+            'ssh_connections' => array_sum(array_column($ssh, 'connections')),
+            'ssh_failed' => array_sum(array_column($ssh, 'failed')),
             'failed_logons' => array_sum(array_column($failed, 'attempts')),
             'hosts' => DB::table('log_events')->where('received_at', '>=', $from)->whereNotNull('activity')->distinct()->count('hostname'),
             'activity_events' => DB::table('log_events')->where('received_at', '>=', $from)->whereNotNull('activity')->count(),
@@ -94,6 +121,7 @@ class NetworkAnalyticsController
                 'hours' => $hours,
                 'summary' => $summary,
                 'rdp' => array_slice($rdp, 0, 100),
+                'ssh' => $ssh,
                 'failed_logons' => $failed,
                 'talkers' => $talkers,
             ],

@@ -50,6 +50,26 @@ jobs:
           path: agent/windows/dist/BeaconAgentSetup.exe
           retention-days: 30
 
+  linux-agent:
+    name: Linux Agent (build & test)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+          cache: false
+      - name: Test and cross-compile (amd64, arm64)
+        run: bash agent/linux/build.sh
+      - name: Upload binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: beacon-agent-linux
+          path: agent/linux/dist/
+          retention-days: 30
+
   php-lint:
     name: PHP Syntax
     runs-on: ubuntu-latest
