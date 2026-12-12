@@ -15,7 +15,7 @@ A native Windows service (`Beacon Agent`) that forwards what happens on a comput
 | `powershell` | PowerShell script blocks that were executed |
 | `audit`, `system` | Audit policy changes, **security log cleared**, time changes, shutdown/restart, unexpected reboots |
 | `defender`, `firewall`, `eventlog`, `application` | Defender detections, firewall rule changes and every other event from the forwarded channels |
-| `rdp` | Remote Desktop: authentication, session start, reconnect, disconnect, logoff (TerminalServices log) |
+| `rdp` | Remote Desktop: authentication, session start, reconnect, disconnect, logoff (TerminalServices log), accepted connections and **wrong user name or password** (RdpCoreTS log, event 140) |
 | `network` | TCP connections seen on the computer: inbound, outbound and listening ports, with program, user and peer address (silent first snapshot; repeats within a minute merged) |
 | `agent` | The agent's own start-up and health messages |
 

@@ -1,6 +1,30 @@
 package eventfmt
 
-import "strings"
+import (
+	"regexp"
+	"sort"
+	"strings"
+)
+
+var ipv4Re = regexp.MustCompile(`\b\d{1,3}(?:\.\d{1,3}){3}\b`)
+
+// anyIP finds the first remote IPv4 address in any field. RdpCoreTS events name their fields
+// differently between Windows versions, so we do not rely on a field name.
+func anyIP(f Fields) string {
+	keys := make([]string, 0, len(f))
+	for k := range f {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		for _, m := range ipv4Re.FindAllString(f[k], -1) {
+			if ip := cleanIP(m); ip != "" {
+				return ip
+			}
+		}
+	}
+	return ""
+}
 
 // Normalized describes an event in a few fixed terms so the server can answer questions like
 // "which machines opened Remote Desktop sessions to which" without understanding every event ID.
@@ -48,6 +72,13 @@ func Normalize(channel, provider string, id int, f Fields) Normalized {
 			return Normalized{"rdp_disconnect", peer, 3389, f.get("User")}
 		case 23:
 			return Normalized{"rdp_logoff", peer, 3389, f.get("User")}
+		}
+	case strings.Contains(ch, "rdpcorets"):
+		switch id {
+		case 140: // client connected but the user name or password was wrong
+			return Normalized{"rdp_failed", anyIP(f), 3389, ""}
+		case 131: // a TCP connection from a client was accepted
+			return Normalized{"rdp_connect", anyIP(f), 3389, ""}
 		}
 	case ch == "security":
 		return normalizeSecurity(id, f)

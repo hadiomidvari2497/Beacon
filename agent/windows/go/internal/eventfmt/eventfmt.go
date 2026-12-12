@@ -241,6 +241,13 @@ func format(channel, provider string, id int, f Fields, order []string) (string,
 		return fmt.Sprintf("Task Scheduler event %d: %s", id, firstValues(f, order, 4)), "task", 0
 	case strings.Contains(provider, "TerminalServices"):
 		return formatRDP(id, f)
+	case strings.Contains(provider, "RdpCoreTS"):
+		switch id {
+		case 140:
+			return fmt.Sprintf("Remote Desktop: sign-in failed (wrong user name or password) from %s", orDash(anyIP(f))), "rdp", 4
+		case 131:
+			return fmt.Sprintf("Remote Desktop: connection accepted from %s", orDash(anyIP(f))), "rdp", 6
+		}
 	case strings.Contains(provider, "DriverFrameworks"):
 		return fmt.Sprintf("Device event %d: %s", id, firstValues(f, order, 5)), "usb", 6
 	}
