@@ -21,6 +21,9 @@ class EventController
             'q' => ['nullable', 'string', 'max:200'],
             'hostname' => ['nullable', 'string', 'max:255'],
             'source_ip' => ['nullable', 'ip'],
+            'activity' => ['nullable', 'string', 'max:32'],
+            'actor' => ['nullable', 'string', 'max:190'],
+            'peer_ip' => ['nullable', 'ip'],
             'per_page' => ['nullable', 'integer', 'between:1,200'],
         ]);
 
@@ -34,6 +37,9 @@ class EventController
             'q' => $data['q'] ?? null,
             'hostname' => $data['hostname'] ?? null,
             'source_ip' => $data['source_ip'] ?? null,
+            'activity' => $data['activity'] ?? null,
+            'actor' => $data['actor'] ?? null,
+            'peer_ip' => $data['peer_ip'] ?? null,
         ];
 
         $page = $store->search($filters, (int) ($data['per_page'] ?? 50));

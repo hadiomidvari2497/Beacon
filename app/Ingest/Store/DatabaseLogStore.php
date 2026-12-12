@@ -44,6 +44,12 @@ final class DatabaseLogStore implements LogStore
             $query->where('source_ip', $filters['source_ip']);
         }
 
+        foreach (['activity', 'actor', 'peer_ip'] as $column) {
+            if (($filters[$column] ?? null) !== null) {
+                $query->where($column, $filters[$column]);
+            }
+        }
+
         if (($filters['q'] ?? null) !== null && $filters['q'] !== '') {
             // "!" is the escape character because it behaves the same on MySQL and SQLite.
             $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $filters['q']);
