@@ -124,3 +124,16 @@ func TestLocalLogonHasNoPeer(t *testing.T) {
 		t.Fatalf("loopback must not be reported as a peer: %v", d)
 	}
 }
+
+func TestRdpCoreTSWrongPasswordIsAFailedRemoteLogon(t *testing.T) {
+	x := `<Event><System><Provider Name="Microsoft-Windows-RemoteDesktopServices-RdpCoreTS"/><EventID>140</EventID><Level>3</Level><Keywords>0x4000000000000000</Keywords>
+<TimeCreated SystemTime="2026-12-09T09:00:00Z"/><EventRecordID>9</EventRecordID><Channel>Microsoft-Windows-RemoteDesktopServices-RdpCoreTS/Operational</Channel><Computer>SRV-01</Computer></System>
+<EventData><Data Name="IPString">10.1.1.77</Data></EventData></Event>`
+	e, err := Parse(x)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.Data["activity"] != "rdp_failed" || e.Data["peer_ip"] != "10.1.1.77" || e.Category != "rdp" || !strings.Contains(e.Message, "failed") {
+		t.Fatalf("%v %s", e.Data, e.Message)
+	}
+}

@@ -43,6 +43,7 @@ var DefaultChannels = []string{
 	"Microsoft-Windows-Windows Defender/Operational",
 	"Microsoft-Windows-TerminalServices-LocalSessionManager/Operational",
 	"Microsoft-Windows-TerminalServices-RemoteConnectionManager/Operational",
+	"Microsoft-Windows-RemoteDesktopServices-RdpCoreTS/Operational",
 	"Microsoft-Windows-WMI-Activity/Operational",
 	"Microsoft-Windows-Windows Firewall With Advanced Security/Firewall",
 	"Microsoft-Windows-DriverFrameworks-UserMode/Operational",
