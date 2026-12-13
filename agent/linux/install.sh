@@ -83,9 +83,24 @@ if [[ -z "$BINARY" ]]; then
   CURL=(curl --silent --show-error --fail --location --connect-timeout 10 --max-time 180)
   ((INSECURE)) && CURL+=(--insecure)
   if [[ "$SERVER" == http://* || "$SERVER" == https://* ]]; then CANDIDATES=("${SERVER%/}"); else CANDIDATES=("https://${SERVER}" "http://${SERVER}"); fi
+  # With --pin the server certificate may be self-signed: check its SHA-256 fingerprint against the
+  # pin first, then talk to it without CA validation (the pin replaces it).
+  pin_matches() { # pin_matches https://host[:port]
+    command -v openssl >/dev/null 2>&1 || return 1
+    local hp="${1#https://}"; hp="${hp%%/*}"
+    [[ "$hp" == *:* ]] || hp="${hp}:443"
+    local want got
+    want="$(tr -d ':[:space:]' <<<"${PIN#[sS][hH][aA]256:}" | tr 'A-F' 'a-f')"
+    got="$(openssl s_client -connect "$hp" -servername "${hp%%:*}" </dev/null 2>/dev/null | openssl x509 -outform DER 2>/dev/null | sha256sum | awk '{print $1}')"
+    [[ -n "$want" && "$want" == "$got" ]]
+  }
   BASE=""
   for c in "${CANDIDATES[@]}"; do
-    if "${CURL[@]}" --output "$TMP/SHA256SUMS" "${c}/api/agent/download/SHA256SUMS" 2>/dev/null; then BASE="$c"; break; fi
+    CURL_TRY=("${CURL[@]}")
+    if [[ -n "$PIN" && "$c" == https://* ]]; then
+      if pin_matches "$c"; then CURL_TRY+=(--insecure); else echo "Certificate of ${c} does not match --pin (or openssl is missing); trying normal verification." >&2; fi
+    fi
+    if "${CURL_TRY[@]}" --output "$TMP/SHA256SUMS" "${c}/api/agent/download/SHA256SUMS" 2>/dev/null; then BASE="$c"; CURL=("${CURL_TRY[@]}"); break; fi
   done
   [[ -n "$BASE" ]] || { echo "Cannot download the agent from ${SERVER}. Check the address, or use --binary, or --insecure for a self-signed certificate." >&2; exit 1; }
   [[ "$BASE" == http://* ]] && echo "WARNING: downloading over plain HTTP; the checksum comes from the same server, so it does not protect against tampering on the network."

@@ -87,6 +87,21 @@ class NetworkAnalyticsTest extends TestCase
         $this->assertSame(1, $data['ssh'][0]['failed']);
     }
 
+    public function test_summary_tells_events_with_and_without_activity_apart(): void
+    {
+        $this->event('rdp_logon', 'SRV-01', '10.0.0.9', 'ali');
+        LogEvent::create([
+            'received_at' => now('UTC')->format('Y-m-d H:i:s.u'), 'source_ip' => '10.0.0.5', 'hostname' => 'SRV-01',
+            'severity' => 6, 'app_name' => 'x', 'protocol' => 'https', 'format' => 'agent', 'message' => 'plain', 'raw' => '{}',
+        ]);
+
+        $summary = $this->withToken($this->tokenFor('viewer'))->getJson('/api/analytics/network')
+            ->assertOk()->json('data.summary');
+
+        $this->assertSame(2, $summary['total_events']);
+        $this->assertSame(1, $summary['activity_events']);
+    }
+
     public function test_talkers_show_direction_and_port(): void
     {
         $this->event('net_out', 'WS-01', '8.8.8.8', null, 443);

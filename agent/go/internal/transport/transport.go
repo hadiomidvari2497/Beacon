@@ -75,8 +75,9 @@ func NormalizeServer(input string) (string, error) {
 func New(base, token, version, pin string) *Client {
 	tlsCfg := &tls.Config{MinVersion: tls.VersionTLS12}
 	if pin != "" {
-		want := strings.ToLower(strings.ReplaceAll(pin, ":", ""))
-		tlsCfg.InsecureSkipVerify = true //nolint:gosec // replaced by the pin check below
+		want := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(pin), ":", ""))
+		want = strings.TrimPrefix(want, "sha256") // accept "sha256:ab:cd..." as printed by other tools
+		tlsCfg.InsecureSkipVerify = true          //nolint:gosec // replaced by the pin check below
 		tlsCfg.VerifyPeerCertificate = func(raw [][]byte, _ [][]*x509.Certificate) error {
 			if len(raw) == 0 {
 				return errors.New("server sent no certificate")

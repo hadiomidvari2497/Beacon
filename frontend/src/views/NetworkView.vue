@@ -11,7 +11,7 @@ import type { MessageKey } from '@/i18n/messages'
 
 interface Analytics {
   hours: number
-  summary: { rdp_connections: number; rdp_failed: number; ssh_connections: number; ssh_failed: number; failed_logons: number; hosts: number; activity_events: number }
+  summary: { total_events: number; rdp_connections: number; rdp_failed: number; ssh_connections: number; ssh_failed: number; failed_logons: number; hosts: number; activity_events: number }
   rdp: { host: string | null; source_ip: string | null; user: string | null; connections: number; failed: number; last_at: string }[]
   ssh: { host: string | null; source_ip: string | null; user: string | null; connections: number; failed: number; last_at: string }[]
   failed_logons: { host: string | null; source_ip: string | null; user: string | null; kind: string; attempts: number; last_at: string }[]
@@ -49,6 +49,16 @@ onMounted(() => {
 onBeforeUnmount(() => clearInterval(timer))
 
 const local = computed(() => t('net.local'))
+
+// Explains an empty page instead of leaving the person to guess why.
+const hint = computed<MessageKey | null>(() => {
+  const d = data.value
+  if (!d) return null
+  if (d.summary.total_events === 0) return 'net.hint.noEvents'
+  if (d.summary.activity_events === 0) return 'net.hint.noActivity'
+  if (d.rdp.length === 0 && d.ssh.length === 0 && d.failed_logons.length === 0) return 'net.hint.noConnections'
+  return null
+})
 </script>
 
 <template>
@@ -93,6 +103,11 @@ const local = computed(() => t('net.local'))
           <p class="stat-hint">{{ t('net.kpi.hosts.hint') }}</p>
         </div>
       </section>
+
+      <p v-if="hint" role="status" class="flex items-start gap-2 rounded-lg border border-(--sev-warning)/35 bg-(--sev-warning)/10 px-4 py-3 text-sm">
+        <i class="pi pi-info-circle mt-0.5 text-(--sev-warning)" aria-hidden="true" />
+        <span>{{ t(hint) }}</span>
+      </p>
 
       <section class="panel overflow-hidden">
         <div class="px-5 pb-3 pt-5">

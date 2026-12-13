@@ -2,9 +2,12 @@ package transport
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -73,5 +76,25 @@ func TestEnrollHeartbeatAndSend(t *testing.T) {
 	pending = false
 	if err := c.SendEvents(context.Background(), 7, ev); err != nil {
 		t.Fatalf("send: %v", err)
+	}
+}
+
+func TestPinAcceptsCommonFingerprintFormats(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) }))
+	defer srv.Close()
+	sum := sha256.Sum256(srv.Certificate().Raw)
+	hexFP := hex.EncodeToString(sum[:])
+	var colon []string
+	for i := 0; i < len(hexFP); i += 2 {
+		colon = append(colon, strings.ToUpper(hexFP[i:i+2]))
+	}
+	for _, pin := range []string{hexFP, "sha256:" + hexFP, "SHA256:" + strings.Join(colon, ":"), " " + strings.Join(colon, ":") + " "} {
+		c := New(srv.URL, "", "t", pin)
+		if _, err := c.http.Get(srv.URL); err != nil {
+			t.Errorf("pin %q was refused: %v", pin, err)
+		}
+	}
+	if _, err := New(srv.URL, "", "t", strings.Repeat("0", 64)).http.Get(srv.URL); err == nil {
+		t.Error("a wrong pin must be refused")
 	}
 }

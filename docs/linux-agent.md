@@ -24,6 +24,13 @@ download only, `--no-audit` do not install auditd, `--binary FILE` use a binary 
 A device created by hand in the panel (or the "install over SSH" button) still works:
 `install.sh --url https://BEACON_HOST --device-id ID --token-file FILE`.
 
+**Install over SSH (Devices → Install agent automatically):** the panel copies `install.sh` and a one-time token to
+the server and runs it with `--device-id`/`--token-file`. The server must be able to reach Beacon at `APP_URL`.
+If Beacon uses a self-signed certificate, set `BEACON_AGENT_TLS_PIN` (SHA-256 fingerprint of the certificate) in
+`.env`; the installer checks the pin before downloading and the agent trusts only that certificate. As a weaker
+alternative `BEACON_AGENT_INSECURE_DOWNLOAD=true` skips certificate checks for the download. Passwordless root
+or sudo is required on the target, and auditd is installed unless it is already present.
+
 **Upgrading from the old script-based agent:** run the same command. The device keeps its identity, the
 old service is replaced, and the old rsyslog forwarding (`/etc/rsyslog.d/60-beacon.conf`) is removed because
 the agent now sends those logs itself — keeping both would duplicate every event.
