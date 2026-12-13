@@ -101,10 +101,10 @@ class AlertingApiTest extends TestCase
         $admin = $this->tokenFor('admin');
         $id = $this->withToken($admin)->postJson('/api/notification-channels', $this->telegramPayload())->json('data.id');
 
-        Http::fake(['api.telegram.org/*' => Http::response(['ok' => true])]);
-        $this->withToken($admin)->postJson('/api/notification-channels/'.$id.'/test')->assertOk()->assertJsonPath('ok', true);
+        // First call succeeds, the second one is rejected by the API.
+        Http::fake(['api.telegram.org/*' => Http::sequence()->push(['ok' => true])->push('Unauthorized', 401)]);
 
-        Http::fake(['api.telegram.org/*' => Http::response('Unauthorized', 401)]);
+        $this->withToken($admin)->postJson('/api/notification-channels/'.$id.'/test')->assertOk()->assertJsonPath('ok', true);
         $this->withToken($admin)->postJson('/api/notification-channels/'.$id.'/test')
             ->assertStatus(422)->assertJsonPath('ok', false);
     }
