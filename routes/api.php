@@ -3,12 +3,15 @@
 use App\Http\Controllers\Api\AgentDownloadController;
 use App\Http\Controllers\Api\AgentEnrollmentController;
 use App\Http\Controllers\Api\AgentEventController;
+use App\Http\Controllers\Api\AlertController;
+use App\Http\Controllers\Api\AlertRuleController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\DeviceController;
 use App\Http\Controllers\Api\EventController;
 use App\Http\Controllers\Api\HealthController;
 use App\Http\Controllers\Api\IngestStatusController;
 use App\Http\Controllers\Api\NetworkAnalyticsController;
+use App\Http\Controllers\Api\NotificationChannelController;
 use App\Http\Controllers\Api\RemoteAgentInstallationController;
 use App\Http\Controllers\Api\SourceController;
 use Illuminate\Support\Facades\Route;
@@ -30,6 +33,7 @@ Route::middleware('auth.api')->group(function (): void {
             ->where('file', '[A-Za-z0-9._-]+')
             ->name('api.agents.download');
         Route::get('/events', [EventController::class, 'index'])->name('api.events.index');
+        Route::get('/alerts', [AlertController::class, 'index'])->name('api.alerts.index');
         Route::get('/analytics/network', NetworkAnalyticsController::class)->name('api.analytics.network');
         Route::get('/events/{event}', [EventController::class, 'show'])
             ->whereNumber('event')
@@ -38,6 +42,9 @@ Route::middleware('auth.api')->group(function (): void {
 
     Route::middleware('role:admin,operator')->group(function (): void {
         Route::get('/ingest/status', IngestStatusController::class)->name('api.ingest.status');
+        Route::apiResource('alert-rules', AlertRuleController::class)
+            ->parameters(['alert-rules' => 'rule'])
+            ->except(['show']);
         Route::apiResource('devices', DeviceController::class);
         Route::post('/devices/{device}/ssh/test', [RemoteAgentInstallationController::class, 'test'])
             ->name('api.devices.ssh.test');
@@ -47,6 +54,14 @@ Route::middleware('auth.api')->group(function (): void {
             ->name('api.devices.token.rotate');
         Route::apiResource('devices.sources', SourceController::class)
             ->only(['index', 'store', 'update', 'destroy']);
+    });
+
+    Route::middleware('role:admin')->group(function (): void {
+        Route::apiResource('notification-channels', NotificationChannelController::class)
+            ->parameters(['notification-channels' => 'channel'])
+            ->except(['show']);
+        Route::post('/notification-channels/{channel}/test', [NotificationChannelController::class, 'test'])
+            ->name('api.notification-channels.test');
     });
 
     Route::get('/admin/access-check', fn () => response()->json(['status' => 'ok']))
