@@ -4,6 +4,7 @@ namespace App\Ingest;
 
 use App\Ingest\Queue\IngestQueue;
 use App\Ingest\Store\LogStore;
+use App\Ingest\Syslog\SyslogActivityNormalizer;
 use App\Ingest\Syslog\SyslogParser;
 use App\Models\Device;
 use App\Models\Source;
@@ -28,6 +29,7 @@ final class SyslogProcessor
         private readonly LogStore $store,
         private readonly DeviceResolver $resolver,
         private readonly bool $acceptUnknownSources = false,
+        private readonly SyslogActivityNormalizer $normalizer = new SyslogActivityNormalizer,
     ) {
         $this->utc = new DateTimeZone('UTC');
     }
@@ -61,6 +63,7 @@ final class SyslogProcessor
 
             $receivedAt = $this->receivedAt($item['received_at'] ?? null);
             $message = $this->parser->parse((string) ($item['raw'] ?? ''), $receivedAt);
+            $activity = $this->normalizer->normalize($message->message);
 
             $rows[] = [
                 'device_id' => $match['device_id'] ?? null,
@@ -74,6 +77,10 @@ final class SyslogProcessor
                 'app_name' => $message->appName === null ? null : mb_strcut($message->appName, 0, 64, 'UTF-8'),
                 'protocol' => (string) ($item['protocol'] ?? 'udp'),
                 'format' => $message->format,
+                'activity' => $activity['activity'],
+                'peer_ip' => $activity['peer_ip'],
+                'port' => $activity['port'],
+                'actor' => $activity['actor'],
                 'message' => $message->message,
                 'raw' => (string) ($item['raw'] ?? ''),
             ];
