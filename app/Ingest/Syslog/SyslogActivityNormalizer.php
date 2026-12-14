@@ -45,7 +45,7 @@ final class SyslogActivityNormalizer
     }
 
     /**
-     * @param array<string, string> $fields
+     * @param array<string, string>                                                  $fields
      * @param array{activity: ?string, peer_ip: ?string, port: ?int, actor: ?string} $result
      * @return array{activity: ?string, peer_ip: ?string, port: ?int, actor: ?string}
      */
@@ -166,7 +166,7 @@ final class SyslogActivityNormalizer
 
     /**
      * @param array<string, string> $fields
-     * @param list<string>             $keys
+     * @param list<string>          $keys
      */
     private function first(array $fields, array $keys): ?string
     {
