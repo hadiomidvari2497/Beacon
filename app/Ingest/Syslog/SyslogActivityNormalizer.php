@@ -1,6 +1,6 @@
 <?php
 
-namespace App\\Ingest\\Syslog;
+namespace App\Ingest\Syslog;
 
 /**
  * Extracts useful, vendor-neutral activity fields from common RouterOS and
