@@ -166,7 +166,7 @@ final class SyslogActivityNormalizer
 
     /**
      * @param array<string, string> $fields
-     * @param list<string> $keys
+     * @param list<string>             $keys
      */
     private function first(array $fields, array $keys): ?string
     {
