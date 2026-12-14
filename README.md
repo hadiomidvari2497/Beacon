@@ -172,6 +172,7 @@ sudo ./deploy/backup.sh      # پشتیبان دیتابیس
 - [راهنمای نصب بدون Docker](docs/installation.md)
 - [مدیریت تجهیزات و منابع](docs/device-management.md)
 - [دریافت لاگ با Syslog](docs/log-ingestion.md)
+- [هشدار (تلگرام، بله، ایمیل، Webhook)](docs/alerting.md)
 - [راهنمای Frontend و تم](frontend/README.md)
 
 ## وضعیت Production

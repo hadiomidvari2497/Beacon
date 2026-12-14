@@ -84,3 +84,42 @@ export interface Bucket {
   start: number
   counts: Record<Severity, number>
 }
+
+export type AlertSeverity = 'info' | 'warning' | 'critical'
+
+export interface AlertRow {
+  id: number
+  rule_name: string
+  severity: AlertSeverity
+  status: 'fired' | 'firing' | 'resolved'
+  group_key: string | null
+  title: string
+  body: string
+  count: number
+  fired_at: string
+  resolved_at: string | null
+  notified: boolean
+  notify_error: string | null
+}
+
+export interface AlertRuleRow {
+  id: number
+  name: string
+  type: 'event_threshold' | 'device_offline'
+  enabled: boolean
+  severity: AlertSeverity
+  conditions: { activity?: string; severity_max?: number; q?: string } | null
+  group_by: string | null
+  threshold: number
+  window_minutes: number
+  cooldown_minutes: number
+  channel_ids: number[] | null
+}
+
+export interface ChannelRow {
+  id: number
+  name: string
+  type: 'telegram' | 'email' | 'webhook'
+  enabled: boolean
+  config: Record<string, unknown>
+}

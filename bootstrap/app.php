@@ -1,6 +1,7 @@
 <?php
 
 use App\Console\Commands\CreateUserCommand;
+use App\Console\Commands\EvaluateAlertsCommand;
 use App\Console\Commands\ProbeDevicesCommand;
 use App\Console\Commands\PruneLogEventsCommand;
 use App\Console\Commands\SyslogProcessCommand;
@@ -20,6 +21,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withCommands([
         CreateUserCommand::class,
+        EvaluateAlertsCommand::class,
         PruneLogEventsCommand::class,
         ProbeDevicesCommand::class,
         SyslogProcessCommand::class,
