@@ -179,4 +179,28 @@ class EventApiTest extends TestCase
         $this->artisan('beacon:logs-prune', ['--days' => 0])->assertExitCode(0);
         $this->assertSame(1, LogEvent::count());
     }
+
+    public function test_structured_fields_are_returned_and_filterable(): void
+    {
+        $this->event(['activity' => 'logon_failed', 'actor' => 'admin', 'peer_ip' => '203.0.113.9', 'port' => 22, 'message' => 'login failed']);
+        $this->event(['activity' => 'logon_failed', 'actor' => 'root', 'peer_ip' => '203.0.113.10', 'port' => 22]);
+        $this->event(['activity' => 'link_down', 'actor' => 'Gi0/1']);
+        $token = $this->tokenFor('viewer');
+
+        $this->withToken($token)->getJson('/api/events?activity=logon_failed')
+            ->assertOk()->assertJsonCount(2, 'data');
+
+        $this->withToken($token)->getJson('/api/events?activity=logon_failed&peer_ip=203.0.113.9')
+            ->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.activity', 'logon_failed')
+            ->assertJsonPath('data.0.actor', 'admin')
+            ->assertJsonPath('data.0.peer_ip', '203.0.113.9')
+            ->assertJsonPath('data.0.port', 22);
+
+        $this->withToken($token)->getJson('/api/events?actor=Gi0/1')
+            ->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.activity', 'link_down');
+
+        $this->withToken($token)->getJson('/api/events?peer_ip=not-an-ip')->assertStatus(422);
+    }
 }

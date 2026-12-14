@@ -32,8 +32,11 @@ const { t, n, dir, ago } = useLocale()
 const toast = useToast()
 
 /** -1 and 'all' mean "no filter": PrimeVue Select only shows a label for a real option value. */
-const filters = reactive<{ q: string; severity: number; device: string; range: Range; from: string; to: string }>({
+const ACTIVITIES = ['logon_failed', 'logon_ok', 'logoff', 'link_down', 'link_up', 'config_change', 'neighbor_change', 'acl_denied', 'fw_drop', 'sip_auth_failed', 'sip_registered', 'sip_unreachable', 'radius_reject', 'radius_accept'] as const
+
+const filters = reactive<{ q: string; severity: number; device: string; activity: string; range: Range; from: string; to: string }>({
   q: '',
+  activity: 'all',
   from: '',
   to: '',
   severity: -1,
@@ -58,11 +61,15 @@ const deviceOptions = computed(() => [
   { label: t('ev.device.all'), value: 'all' },
   ...devices.value.map((d) => ({ label: d.ip_address ? `${d.name} · ${d.ip_address}` : d.name, value: d.uuid })),
 ])
+const activityOptions = computed(() => [
+  { label: t('ev.activity.all'), value: 'all' },
+  ...ACTIVITIES.map((value) => ({ label: t(`ev.activity.${value}` as MessageKey), value })),
+])
 const rangeOptions = computed(() =>
   (['15m', '1h', '24h', '7d', 'all', 'custom'] as Range[]).map((value) => ({ label: t(`ev.range.${value}` as MessageKey), value })),
 )
 
-const filtersActive = computed(() => filters.q !== '' || filters.severity !== -1 || filters.device !== 'all' || filters.range !== '24h')
+const filtersActive = computed(() => filters.q !== '' || filters.severity !== -1 || filters.device !== 'all' || filters.activity !== 'all' || filters.range !== '24h')
 
 function toIso(local: string): string | null {
   const d = new Date(local)
@@ -75,6 +82,7 @@ function query(after?: string | null): string {
   if (q) params.set('q', q)
   if (filters.severity !== -1) params.set('severity_max', String(filters.severity))
   if (filters.device !== 'all') params.set('device', filters.device)
+  if (filters.activity !== 'all') params.set('activity', filters.activity)
   if (filters.range === 'custom') {
     const from = toIso(filters.from)
     const to = toIso(filters.to)
@@ -149,7 +157,7 @@ watch(live, (on) => {
 
 let debounce: ReturnType<typeof setTimeout> | undefined
 watch(
-  () => [filters.q, filters.severity, filters.device, filters.range, filters.from, filters.to],
+  () => [filters.q, filters.severity, filters.device, filters.activity, filters.range, filters.from, filters.to],
   () => {
     clearTimeout(debounce)
     debounce = setTimeout(reload, 350)
@@ -157,7 +165,7 @@ watch(
 )
 
 function clearFilters() {
-  Object.assign(filters, { q: '', severity: -1, device: 'all', range: '24h', from: '', to: '' })
+  Object.assign(filters, { q: '', severity: -1, device: 'all', activity: 'all', range: '24h', from: '', to: '' })
 }
 
 onMounted(() => {
@@ -205,17 +213,20 @@ const shown = computed(() => detail.value ?? selected.value)
 const fields = computed(() => {
   const e = shown.value
   if (!e) return []
+  const structured = [
+    e.activity ? { key: 'ev.f.activity' as MessageKey, value: t(`ev.activity.${e.activity}` as MessageKey), plain: true } : null,
+    e.actor ? { key: 'ev.f.actor' as MessageKey, value: e.actor } : null,
+    e.peer_ip ? { key: 'ev.f.peer' as MessageKey, value: e.peer_ip } : null,
+    e.port ? { key: 'ev.f.port' as MessageKey, value: String(e.port) } : null,
+  ].filter((field) => field !== null)
   return [
+    ...structured,
     { key: 'ev.f.received' as MessageKey, value: formatDateTime(e.received_at) },
     { key: 'ev.f.occurred' as MessageKey, value: e.occurred_at ? formatDateTime(e.occurred_at) : '—' },
     { key: 'ev.f.device' as MessageKey, value: e.device?.name ?? t('ev.unknownDevice'), plain: true },
     { key: 'ev.f.host' as MessageKey, value: e.hostname ?? '—' },
     { key: 'ev.f.ip' as MessageKey, value: e.source_ip },
     { key: 'ev.f.app' as MessageKey, value: e.app_name ?? '—' },
-    { key: 'ev.f.activity' as MessageKey, value: e.activity ?? '—' },
-    { key: 'ev.f.peer' as MessageKey, value: e.peer_ip ?? '—' },
-    { key: 'ev.f.port' as MessageKey, value: e.port === null ? '—' : String(e.port) },
-    { key: 'ev.f.actor' as MessageKey, value: e.actor ?? '—' },
     { key: 'ev.f.facility' as MessageKey, value: e.facility === null ? '—' : String(e.facility) },
     { key: 'ev.f.protocol' as MessageKey, value: e.protocol.toUpperCase() },
     { key: 'ev.f.format' as MessageKey, value: e.format ?? '—' },
@@ -244,6 +255,7 @@ const fields = computed(() => {
         class="w-full sm:w-48"
         :aria-label="t('ev.f.device')"
       />
+      <Select v-model="filters.activity" :options="activityOptions" option-label="label" option-value="value" class="w-full sm:w-48" :aria-label="t('ev.f.activity')" />
       <Select v-model="filters.range" :options="rangeOptions" option-label="label" option-value="value" class="w-full sm:w-44" :aria-label="t('ev.col.time')" />
       <template v-if="filters.range === 'custom'">
         <input v-model="filters.from" type="datetime-local" dir="ltr" class="custom-date" :aria-label="t('ev.range.from')">

@@ -11,7 +11,7 @@ use App\Models\Source;
  */
 final class DeviceResolver
 {
-    /** @var array<string, array{device_id: int, source_id: int|null}> */
+    /** @var array<string, array{device_id: int, source_id: int|null, name: string|null}> */
     private array $map = [];
 
     private int $loadedAt = 0;
@@ -19,7 +19,7 @@ final class DeviceResolver
     public function __construct(private readonly int $ttlSeconds = 30) {}
 
     /**
-     * @return array{device_id: int, source_id: int|null}|null
+     * @return array{device_id: int, source_id: int|null, name: string|null}|null
      */
     public function resolve(string $ip): ?array
     {
@@ -44,10 +44,11 @@ final class DeviceResolver
             ->whereNull('disabled_at')
             ->where('enrollment_status', 'approved')
             ->whereNotNull('ip_address')
-            ->get(['id', 'ip_address']) as $device) {
+            ->get(['id', 'ip_address', 'name', 'hostname']) as $device) {
             $map[self::normalize((string) $device->ip_address)] = [
                 'device_id' => $device->id,
                 'source_id' => $sources[$device->id] ?? null,
+                'name' => ($device->hostname ?: $device->name) ?: null,
             ];
         }
 
