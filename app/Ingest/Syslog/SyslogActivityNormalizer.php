@@ -45,8 +45,6 @@ final class SyslogActivityNormalizer
     }
 
     /**
-     * @param array<string, string>                                                  $fields
-     * @param array{activity: ?string, peer_ip: ?string, port: ?int, actor: ?string} $result
      * @return array{activity: ?string, peer_ip: ?string, port: ?int, actor: ?string}
      */
     private function fortiGate(string $message, array $fields, array $result): array
@@ -90,7 +88,6 @@ final class SyslogActivityNormalizer
     }
 
     /**
-     * @param array{activity: ?string, peer_ip: ?string, port: ?int, actor: ?string} $result
      * @return array{activity: ?string, peer_ip: ?string, port: ?int, actor: ?string}
      */
     private function mikroTik(string $message, array $result): array
@@ -165,8 +162,6 @@ final class SyslogActivityNormalizer
     }
 
     /**
-     * @param array<string, string> $fields
-     * @param list<string>          $keys
      */
     private function first(array $fields, array $keys): ?string
     {
