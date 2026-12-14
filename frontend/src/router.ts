@@ -22,6 +22,7 @@ export const router = createRouter({
       component: () => import('@/views/NetworkView.vue'),
       meta: { titleKey: 'nav.network', requiresAuth: true },
     },
+    { path: '/alerts', name: 'alerts', component: () => import('@/views/AlertsView.vue'), meta: { titleKey: 'alerts.title', requiresAuth: true } },
     { path: '/agents', name: 'agents', component: () => import('@/views/AgentDownloadsView.vue'), meta: { titleKey: 'agents.title', requiresAuth: true } },
     { path: '/events', name: 'events', component: () => import('@/views/EventsView.vue'), meta: { titleKey: 'nav.explorer', requiresAuth: true } },
     {

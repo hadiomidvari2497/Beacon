@@ -127,13 +127,13 @@ final class AlertEngine
             sprintf('%d رویداد در %d دقیقه‌ی گذشته (آستانه: %d)', $group->total, $rule->window_minutes, $rule->threshold),
         ];
         if ($key !== null) {
-            $lines[] = ($labels[$rule->group_by] ?? 'گروه').': '.$key;
+            $lines[] = ($labels[$rule->group_by] ?? 'گروه').': '.self::iso($key);
         }
         if ($last !== null && ! empty($last->hostname)) {
-            $lines[] = 'تجهیز: '.$last->hostname;
+            $lines[] = 'تجهیز: '.self::iso((string) $last->hostname);
         }
         if ($last !== null && ! empty($last->message)) {
-            $lines[] = 'آخرین پیام: '.mb_strimwidth((string) $last->message, 0, 300, '…', 'UTF-8');
+            $lines[] = 'آخرین پیام: '.self::iso(mb_strimwidth((string) $last->message, 0, 300, '…', 'UTF-8'));
         }
         $lines[] = 'زمان: '.$now->format('Y-m-d H:i:s').' UTC';
 
@@ -193,9 +193,9 @@ final class AlertEngine
                 'severity' => $rule->severity,
                 'status' => 'firing',
                 'group_key' => $device->uuid,
-                'title' => (self::ICONS[$rule->severity] ?? '').' '.$name.' آفلاین شد',
+                'title' => (self::ICONS[$rule->severity] ?? '').' '.self::iso($name).' آفلاین شد',
                 'body' => implode("\n", [
-                    sprintf('تجهیز «%s»%s بیش از %d دقیقه است پاسخ نمی‌دهد.', $name, $device->ip_address ? ' ('.$device->ip_address.')' : '', $minutes),
+                    sprintf('تجهیز «%s»%s بیش از %d دقیقه است پاسخ نمی‌دهد.', self::iso($name), $device->ip_address ? ' ('.self::iso($device->ip_address).')' : '', $minutes),
                     'آخرین ارتباط موفق: '.$lastGood->utc()->format('Y-m-d H:i:s').' UTC',
                     'روش پایش: '.($device->availability_method === 'icmp' ? 'پینگ (ICMP)' : 'Agent / رویداد'),
                 ]),
@@ -239,8 +239,8 @@ final class AlertEngine
                 'severity' => 'info',
                 'status' => 'resolved',
                 'group_key' => $alert->group_key,
-                'title' => '✅ '.$name.' دوباره آنلاین شد',
-                'body' => sprintf("تجهیز «%s» به حالت عادی برگشت.\nمدت قطعی (از زمان هشدار): حدود %d دقیقه", $name, $minutes),
+                'title' => '✅ '.self::iso($name).' دوباره آنلاین شد',
+                'body' => sprintf("تجهیز «%s» به حالت عادی برگشت.\nمدت قطعی (از زمان هشدار): حدود %d دقیقه", self::iso($name), $minutes),
                 'count' => 1,
                 'device_id' => $device->id,
                 'fired_at' => $now->format('Y-m-d H:i:s.u'),
@@ -294,6 +294,14 @@ final class AlertEngine
             'notified' => $delivered,
             'notify_error' => $errors === [] ? null : implode("\n", $errors),
         ])->save();
+    }
+
+    /**
+     * Isolates left-to-right text (names, IPs, log lines) so it does not scramble Persian sentences.
+     */
+    private static function iso(string $value): string
+    {
+        return "\u{2068}".$value."\u{2069}";
     }
 
     /**
