@@ -18,6 +18,14 @@ return [
         'max_pending' => (int) env('BEACON_AGENT_MAX_PENDING', 50),
     ],
 
+    'agent' => [
+        // Used by the "install over SSH" button when this server's HTTPS certificate is self-signed.
+        // tls_pin: SHA-256 fingerprint of the certificate; the installer checks it and agents trust it.
+        'tls_pin' => env('BEACON_AGENT_TLS_PIN'),
+        // true: skip certificate checks when the remote host downloads the agent (less safe than a pin).
+        'insecure_download' => (bool) env('BEACON_AGENT_INSECURE_DOWNLOAD', false),
+    ],
+
     'ingest' => [
         'queue_key' => 'beacon:ingest:syslog',
         'processing_key' => 'beacon:ingest:syslog:processing',

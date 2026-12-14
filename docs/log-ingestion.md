@@ -44,6 +44,25 @@ logging trap informational
 /system logging add topics=error action=beacon
 ```
 
+**FortiGate (FortiOS 6 و 7)**
+
+ارسال Syslog را از CLI فعال کنید:
+
+```text
+config log syslogd setting
+    set status enable
+    set server "BEACON_IP"
+    set port 514
+    set mode udp
+    set format default
+end
+config log syslogd filter
+    set severity information
+end
+```
+
+Beacon پیام‌های native key=value مربوط به traffic، ورود مدیر، تغییر پیکربندی، VPN و UTM را در صورت وجود فیلدهای لازم ساختاریافته می‌کند. متن خام بدون تغییر نگهداری می‌شود.
+
 **Linux (rsyslog)** — فایل `/etc/rsyslog.d/90-beacon.conf`:
 
 ```text
@@ -86,6 +105,21 @@ logger -n 127.0.0.1 -P 514 -d "beacon test message"
 
 ساختار `explanation` شامل `summary` (خلاصه‌ی کوتاه)، `meaning` (شرح ساده)، `action` (پیشنهاد بررسی)، `category` و `matched` است. این خروجی جایگزین پیام اصلی نیست و پیشنهاد اقدام نیز باید با توجه به شرایط واقعی شبکه بررسی شود.
 
+## استخراج ساختاریافته از لاگ تجهیزات
+
+Worker علاوه بر ذخیره متن پیام، برای پیام‌های شناخته‌شده این فیلدها را پر می‌کند: `activity` (نوع فعالیت)، `actor` (کاربر، یا نام رابط در رویدادهای لینک)، `peer_ip` (آدرس مقابل) و `port`. پیام‌های ناشناخته مثل قبل ذخیره می‌شوند، فقط بدون این فیلدها. اگر فرستنده نام خودش را در پیام ننویسد (مثل بسیاری از Cisco و MikroTik)، `hostname` از نام تجهیز ثبت‌شده پر می‌شود.
+
+| منبع | پیام‌های شناخته‌شده | `activity` |
+|---|---|---|
+| Cisco IOS | `%SEC_LOGIN` (ناموفق/موفق)، `%SYS-6-LOGOUT`، `%SYS-5-CONFIG_I`، `%LINK`/`%LINEPROTO`، `%OSPF-ADJCHG`، `%DUAL-NBRCHANGE`، `%BGP-ADJCHANGE`، `%SEC-6-IPACCESSLOGP` (denied) | `logon_failed`، `logon_ok`، `logoff`، `config_change`، `link_up`/`link_down`، `neighbor_change`، `acl_denied` |
+| FortiGate | لاگ‌های traffic، ورود مدیر، تغییر پیکربندی، VPN و UTM در قالب native key=value | `fw_drop`/`fw_log`، `logon_failed`/`logon_ok`، `config_change`، `vpn_*`، `security_alert` |
+| MikroTik | ورود/خروج/ورود ناموفق (ssh، winbox، api، web)، کاربران PPP/VPN، `ether1 link down`، `... added/changed/removed by`، لاگ فایروال | `logon_ok`، `logoff`، `logon_failed`، `link_*`، `config_change`، `fw_drop`/`fw_log` |
+| Asterisk / Issabel | ثبت ناموفق `chan_sip`، `Peer ... is now Reachable/UNREACHABLE`، PJSIP Contact، رویدادهای `SecurityEvent=` | `sip_auth_failed`، `sip_registered`، `sip_reachable`/`sip_unreachable` |
+| FreeRADIUS | `Login incorrect`، `Login OK`، `Invalid user` | `radius_reject`، `radius_accept` |
+| Linux (sshd) | `Failed password`، `Invalid user`، `Accepted ...`، `pam_unix(sshd:auth)` | `logon_failed`، `logon_ok` |
+
+این فیلدها در Log Explorer قابل فیلتر هستند و `logon_failed` به بخش «ورودهای ناموفق» صفحه‌ی شبکه هم اضافه می‌شود. فرمت پیام‌ها بین نسخه‌های نرم‌افزار فرق می‌کند؛ اگر پیامی از تجهیز شما شناسایی نشد، نمونه‌ی آن را به‌عنوان تست جدید به `tests/Unit/LogParsersTest.php` اضافه کنید.
+
 ## API رویدادها
 
 `GET /api/events` برای همه‌ی نقش‌ها (admin، operator، viewer) و جدیدترین رویداد در ابتدا:
@@ -97,6 +131,7 @@ logger -n 127.0.0.1 -P 514 -d "beacon test message"
 | `from`، `to` | بازه‌ی زمان دریافت (ISO 8601) |
 | `q` | جست‌وجوی متن در پیام (حداکثر ۲۰۰ کاراکتر) |
 | `hostname`، `source_ip` | فیلتر دقیق |
+| `activity`، `actor`، `peer_ip` | فیلتر بر اساس فیلدهای ساختاریافته (مثلاً `activity=logon_failed&peer_ip=203.0.113.9`) |
 | `per_page`، `cursor` | صفحه‌بندی با Cursor؛ مقدار `meta.next_cursor` را به‌عنوان `cursor` بفرستید |
 
 `GET /api/events/{id}` پیام خام (`raw`) را هم برمی‌گرداند.

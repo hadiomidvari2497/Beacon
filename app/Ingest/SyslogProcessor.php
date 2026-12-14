@@ -2,6 +2,7 @@
 
 namespace App\Ingest;
 
+use App\Ingest\Parsers\LogEnricher;
 use App\Ingest\Queue\IngestQueue;
 use App\Ingest\Store\LogStore;
 use App\Ingest\Syslog\SyslogParser;
@@ -22,14 +23,18 @@ final class SyslogProcessor
 
     private readonly DateTimeZone $utc;
 
+    private readonly LogEnricher $enricher;
+
     public function __construct(
         private readonly IngestQueue $queue,
         private readonly SyslogParser $parser,
         private readonly LogStore $store,
         private readonly DeviceResolver $resolver,
         private readonly bool $acceptUnknownSources = false,
+        ?LogEnricher $enricher = null,
     ) {
         $this->utc = new DateTimeZone('UTC');
+        $this->enricher = $enricher ?? LogEnricher::default();
     }
 
     /**
@@ -61,6 +66,7 @@ final class SyslogProcessor
 
             $receivedAt = $this->receivedAt($item['received_at'] ?? null);
             $message = $this->parser->parse((string) ($item['raw'] ?? ''), $receivedAt);
+            $parsed = $this->enricher->enrich($message->message, $message->appName);
 
             $rows[] = [
                 'device_id' => $match['device_id'] ?? null,
@@ -68,7 +74,8 @@ final class SyslogProcessor
                 'received_at' => $receivedAt->format(self::FORMAT),
                 'occurred_at' => $message->occurredAt?->format(self::FORMAT),
                 'source_ip' => DeviceResolver::normalize($ip),
-                'hostname' => $message->hostname,
+                // Many devices (Cisco, MikroTik) omit their name; fall back to the registered device name.
+                'hostname' => $message->hostname ?? ($match['name'] ?? null),
                 'facility' => $message->facility,
                 'severity' => $message->severity,
                 'app_name' => $message->appName === null ? null : mb_strcut($message->appName, 0, 64, 'UTF-8'),
@@ -76,6 +83,10 @@ final class SyslogProcessor
                 'format' => $message->format,
                 'message' => $message->message,
                 'raw' => (string) ($item['raw'] ?? ''),
+                'activity' => $parsed?->activity,
+                'peer_ip' => $parsed?->peerIp,
+                'port' => $parsed?->port,
+                'actor' => $parsed?->actor,
             ];
 
             if ($match !== null) {

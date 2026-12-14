@@ -11,9 +11,10 @@ import type { MessageKey } from '@/i18n/messages'
 
 interface Analytics {
   hours: number
-  summary: { rdp_connections: number; rdp_failed: number; failed_logons: number; hosts: number; activity_events: number }
+  summary: { total_events: number; rdp_connections: number; rdp_failed: number; ssh_connections: number; ssh_failed: number; failed_logons: number; hosts: number; activity_events: number }
   rdp: { host: string | null; source_ip: string | null; user: string | null; connections: number; failed: number; last_at: string }[]
-  failed_logons: { host: string | null; source_ip: string | null; user: string | null; attempts: number; last_at: string }[]
+  ssh: { host: string | null; source_ip: string | null; user: string | null; connections: number; failed: number; last_at: string }[]
+  failed_logons: { host: string | null; source_ip: string | null; user: string | null; kind: string; attempts: number; last_at: string }[]
   talkers: { host: string | null; direction: 'in' | 'out'; peer_ip: string | null; port: number | null; connections: number; last_at: string }[]
 }
 
@@ -48,6 +49,16 @@ onMounted(() => {
 onBeforeUnmount(() => clearInterval(timer))
 
 const local = computed(() => t('net.local'))
+
+// Explains an empty page instead of leaving the person to guess why.
+const hint = computed<MessageKey | null>(() => {
+  const d = data.value
+  if (!d) return null
+  if (d.summary.total_events === 0) return 'net.hint.noEvents'
+  if (d.summary.activity_events === 0) return 'net.hint.noActivity'
+  if (d.rdp.length === 0 && d.ssh.length === 0 && d.failed_logons.length === 0) return 'net.hint.noConnections'
+  return null
+})
 </script>
 
 <template>
@@ -65,11 +76,16 @@ const local = computed(() => t('net.local'))
     <div v-if="loading && !data" class="panel h-64 animate-pulse" aria-busy="true" />
 
     <template v-else-if="data">
-      <section class="panel grid grid-cols-2 lg:grid-cols-4">
+      <section class="panel grid grid-cols-2 lg:grid-cols-5">
         <div class="stat">
           <p class="stat-value"><span class="num">{{ n(data.summary.rdp_connections) }}</span></p>
           <p class="stat-label">{{ t('net.kpi.rdp') }}</p>
           <p class="stat-hint">{{ t('net.kpi.rdp.hint') }}</p>
+        </div>
+        <div class="stat">
+          <p class="stat-value"><span class="num">{{ n(data.summary.ssh_connections) }}</span></p>
+          <p class="stat-label">{{ t('net.kpi.ssh') }}</p>
+          <p class="stat-hint">{{ t('net.kpi.ssh.hint') }}</p>
         </div>
         <div class="stat">
           <p class="stat-value" :class="{ 'text-(--sev-warning)': data.summary.rdp_failed > 0 }"><span class="num">{{ n(data.summary.rdp_failed) }}</span></p>
@@ -87,6 +103,11 @@ const local = computed(() => t('net.local'))
           <p class="stat-hint">{{ t('net.kpi.hosts.hint') }}</p>
         </div>
       </section>
+
+      <p v-if="hint" role="status" class="flex items-start gap-2 rounded-lg border border-(--sev-warning)/35 bg-(--sev-warning)/10 px-4 py-3 text-sm">
+        <i class="pi pi-info-circle mt-0.5 text-(--sev-warning)" aria-hidden="true" />
+        <span>{{ t(hint) }}</span>
+      </p>
 
       <section class="panel overflow-hidden">
         <div class="px-5 pb-3 pt-5">
@@ -122,6 +143,38 @@ const local = computed(() => t('net.local'))
 
       <section class="panel overflow-hidden">
         <div class="px-5 pb-3 pt-5">
+          <h2 class="font-bold">{{ t('net.ssh.title') }}</h2>
+          <p class="mt-0.5 text-sm text-(--app-muted)">{{ t('net.ssh.note') }}</p>
+        </div>
+        <EmptyState v-if="data.ssh.length === 0" icon="pi-server" :title="t('net.ssh.empty')" />
+        <div v-else class="overflow-x-auto">
+          <table class="w-full text-start text-sm">
+            <thead class="text-(--app-muted)">
+              <tr>
+                <th class="px-5 py-2 text-start font-medium">{{ t('net.col.source') }}</th>
+                <th class="px-3 py-2 text-start font-medium">{{ t('net.col.host') }}</th>
+                <th class="px-3 py-2 text-start font-medium">{{ t('net.col.user') }}</th>
+                <th class="px-3 py-2 text-start font-medium">{{ t('net.col.connections') }}</th>
+                <th class="px-3 py-2 text-start font-medium">{{ t('net.col.failed') }}</th>
+                <th class="px-5 py-2 text-start font-medium">{{ t('net.col.last') }}</th>
+              </tr>
+            </thead>
+            <tbody class="hairlines">
+              <tr v-for="(row, i) in data.ssh" :key="i">
+                <td class="mono px-5 py-2.5" dir="ltr">{{ row.source_ip || local }}</td>
+                <td class="mono px-3 py-2.5" dir="ltr">{{ row.host || '—' }}</td>
+                <td class="px-3 py-2.5">{{ row.user || '—' }}</td>
+                <td class="num px-3 py-2.5 font-semibold">{{ n(row.connections) }}</td>
+                <td class="num px-3 py-2.5" :class="{ 'text-(--sev-warning)': row.failed > 0 }">{{ n(row.failed) }}</td>
+                <td class="num px-5 py-2.5 text-(--app-muted)">{{ formatDateTime(row.last_at) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel overflow-hidden">
+        <div class="px-5 pb-3 pt-5">
           <h2 class="font-bold">{{ t('net.failed.title') }}</h2>
         </div>
         <EmptyState v-if="data.failed_logons.length === 0" icon="pi-check-circle" :title="t('net.failed.empty')" />
@@ -130,6 +183,7 @@ const local = computed(() => t('net.local'))
             <thead class="text-(--app-muted)">
               <tr>
                 <th class="px-5 py-2 text-start font-medium">{{ t('net.col.user') }}</th>
+                <th class="px-3 py-2 text-start font-medium">{{ t('net.col.kind') }}</th>
                 <th class="px-3 py-2 text-start font-medium">{{ t('net.col.host') }}</th>
                 <th class="px-3 py-2 text-start font-medium">{{ t('net.col.source') }}</th>
                 <th class="px-3 py-2 text-start font-medium">{{ t('net.col.attempts') }}</th>
@@ -139,6 +193,7 @@ const local = computed(() => t('net.local'))
             <tbody class="hairlines">
               <tr v-for="(row, i) in data.failed_logons" :key="i">
                 <td class="px-5 py-2.5">{{ row.user || '—' }}</td>
+                <td class="px-3 py-2.5">{{ t(`net.kind.${row.kind}` as MessageKey) }}</td>
                 <td class="mono px-3 py-2.5" dir="ltr">{{ row.host || '—' }}</td>
                 <td class="mono px-3 py-2.5" dir="ltr">{{ row.source_ip || local }}</td>
                 <td class="num px-3 py-2.5 font-semibold text-(--sev-warning)">{{ n(row.attempts) }}</td>

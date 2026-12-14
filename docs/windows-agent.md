@@ -88,6 +88,11 @@ Delivery is at-least-once: events are written to a disk spool (256 MB cap, oldes
 agent/windows/build.sh        # needs Go >= 1.24 and NSIS (makensis); output: agent/windows/dist/BeaconAgentSetup.exe
 ```
 
+The Go source lives in `agent/go` and is shared with the Linux agent (`docs/linux-agent.md`). The version is in `agent/VERSION`.
+
+```
+```
+
 Dependencies are vendored. Commit the rebuilt `dist/BeaconAgentSetup.exe` after changing the agent so the panel serves it; CI also builds it on every push and attaches it as an artifact.
 
 ## Privacy and responsibility

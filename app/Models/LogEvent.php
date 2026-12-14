@@ -60,6 +60,10 @@ class LogEvent extends Model
             'app_name' => $this->app_name,
             'protocol' => $this->protocol,
             'message' => $this->message,
+            'activity' => $this->activity,
+            'actor' => $this->actor,
+            'peer_ip' => $this->peer_ip,
+            'port' => $this->port,
             'explanation' => app(LogExplainer::class)->explain($this->message, $this->app_name, $this->severity),
             'device' => $this->device ? ['uuid' => $this->device->uuid, 'name' => $this->device->name] : null,
         ];
