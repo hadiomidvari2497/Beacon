@@ -32,7 +32,7 @@ final class FortiGateParser implements LogParser
         }
 
         if ($type === 'event' && in_array($subtype, ['system', 'user', 'admin'], true)) {
-            $description = strtolower(($fields['logdesc'] ?? '') . ' ' . ($fields['msg'] ?? '') . ' ' . $message);
+            $description = strtolower(implode(' ', [$fields['logdesc'] ?? '', $fields['msg'] ?? '', $message]));
 
             if (preg_match('/login failed|failed login|authentication failure/', $description) === 1) {
                 return new ParsedLog('logon_failed', $actor, $peerIp);
@@ -50,7 +50,7 @@ final class FortiGateParser implements LogParser
         }
 
         if ($type === 'vpn' || $subtype === 'vpn') {
-            $description = strtolower(($fields['logdesc'] ?? '') . ' ' . $action . ' ' . $message);
+            $description = strtolower(implode(' ', [$fields['logdesc'] ?? '', $action, $message]));
             $activity = preg_match('/down|disconnect|tunnel-down/', $description) === 1 ? 'vpn_down' : 'vpn_event';
 
             return new ParsedLog($activity, $actor, $peerIp, $port);
