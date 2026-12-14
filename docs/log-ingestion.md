@@ -44,6 +44,27 @@ logging trap informational
 /system logging add topics=error action=beacon
 ```
 
+**FortiGate (FortiOS 6 و 7)**
+
+در هر دو شاخه‌ی FortiOS 6 و 7، ارسال Syslog را از CLI فعال کنید:
+
+```text
+config log syslogd setting
+    set status enable
+    set server "BEACON_IP"
+    set port 514
+    set mode udp
+    set format default
+end
+config log syslogd filter
+    set severity information
+end
+```
+
+برای RouterOS 6 و 7، دستورهای بالا از منوی System Logging استفاده می‌کنند؛ در هر دو نسخه مقصد Remote و پورت 514 را تنظیم کنید. اگر نام یا پارامتر یک گزینه در build خاصی متفاوت بود، همان گزینه را با `/system logging action print detail` بررسی کنید.
+
+Beacon قالب‌های رایج RFC3164/RFC5424، پیام‌های account و firewall در RouterOS و پیام‌های native key=value در FortiOS را می‌خواند. فیلدهای activity، آدرس همتا، پورت و کاربر در صورت وجود از متن استخراج می‌شوند؛ پیام خام بدون تغییر نگهداری می‌شود. پوشش رویدادها به نوع لاگ و تنظیمات ارسال‌شده از خود تجهیز بستگی دارد.
+
 **Linux (rsyslog)** — فایل `/etc/rsyslog.d/90-beacon.conf`:
 
 ```text
