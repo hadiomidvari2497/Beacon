@@ -175,4 +175,43 @@ class SyslogProcessorTest extends TestCase
         $this->assertSame($v6->id, $resolver->resolve('2001:db8::1')['device_id']);
         $this->assertNull($resolver->resolve('192.0.2.8'));
     }
+
+    public function test_vendor_messages_are_turned_into_structured_fields(): void
+    {
+        $this->device('10.10.0.1');
+        $queue = new ArrayIngestQueue;
+        $queue->push([
+            $this->item('10.10.0.1', '<187>125: Dec  7 10:00:01: %SEC_LOGIN-4-LOGIN_FAILED: Login failed [user: admin] [Source: 203.0.113.9] [localport: 22] [Reason: Login Authentication Failed]'),
+            $this->item('10.10.0.1', '<189>126: Dec  7 10:00:02: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to down'),
+            $this->item('10.10.0.1', '<13>Dec  7 10:00:03 core app: nothing structured here'),
+        ]);
+
+        $this->processor($queue)->processBatch(100);
+
+        $failed = LogEvent::where('activity', 'logon_failed')->firstOrFail();
+        $this->assertSame('admin', $failed->actor);
+        $this->assertSame('203.0.113.9', $failed->peer_ip);
+        $this->assertSame(22, $failed->port);
+
+        $link = LogEvent::where('activity', 'link_down')->firstOrFail();
+        $this->assertSame('GigabitEthernet0/1', $link->actor);
+
+        $plain = LogEvent::whereNull('activity')->firstOrFail();
+        $this->assertNull($plain->peer_ip);
+        $this->assertNull($plain->actor);
+    }
+
+    public function test_devices_that_omit_their_name_get_the_registered_device_name(): void
+    {
+        $device = $this->device('10.10.0.1');
+        $device->forceFill(['hostname' => 'rtr-core-01'])->save();
+        $queue = new ArrayIngestQueue;
+        $queue->push([$this->item('10.10.0.1', '<189>124: Dec  7 10:00:00: %SYS-5-CONFIG_I: Configured from console by admin')]);
+
+        $this->processor($queue)->processBatch(100);
+
+        $event = LogEvent::firstOrFail();
+        $this->assertSame('rtr-core-01', $event->hostname);
+        $this->assertSame('config_change', $event->activity);
+    }
 }
