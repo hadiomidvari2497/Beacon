@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 	"unicode/utf16"
 	"unsafe"
 
@@ -34,6 +35,7 @@ var (
 
 const (
 	evtSubscribeToFutureEvents     = 1
+	evtSubscribeStartAtOldest      = 2
 	evtSubscribeStartAfterBookmark = 3
 	evtSubscribeStrict             = 0x10000
 	evtRenderEventXML              = 1
@@ -44,13 +46,24 @@ const (
 	errChannelNotFound             = syscall.Errno(15007)
 )
 
-// securityNoise are high-volume Security events that add no value for an activity log.
-const securityQuery = `*[System[(EventID != 4656 and EventID != 4658 and EventID != 4690 and EventID != 4703 and EventID != 5152 and EventID != 5154 and EventID != 5156 and EventID != 5157 and EventID != 5158 and EventID != 5447)]]`
-
 // EventLog forwards the configured Windows Event Log channels. Each channel keeps a bookmark on
 // disk, so after a restart or reboot it resumes exactly where it stopped.
 func EventLog(channels []string, dataDir string, logf func(string, ...any), hs *health.Store) func(context.Context, model.Sink) {
 	return func(ctx context.Context, sink model.Sink) {
+		stats := NewChannelStats()
+		go func() { // publish the numbers so "beacon-agent diagnose" can show what is really being read
+			t := time.NewTicker(30 * time.Second)
+			defer t.Stop()
+			for {
+				stats.Save(dataDir)
+				hs.Set("channel_stats", summarize(stats.Snapshot()))
+				select {
+				case <-ctx.Done():
+					return
+				case <-t.C:
+				}
+			}
+		}()
 		type result struct {
 			channel string
 			err     error // nil: subscribed and running
@@ -62,6 +75,7 @@ func EventLog(channels []string, dataDir string, logf func(string, ...any), hs *
 		for _, ch := range channels {
 			go func(ch string) {
 				defer func() { done <- struct{}{} }()
+				stats.update(ch, func(c *ChannelStat) { c.State = "starting" })
 				reported := false
 				ready := func() {
 					if !reported {
@@ -69,12 +83,18 @@ func EventLog(channels []string, dataDir string, logf func(string, ...any), hs *
 						started <- result{channel: ch}
 					}
 				}
-				if err := followChannel(ctx, ch, dataDir, sink, ready); err != nil {
+				if err := followChannel(ctx, ch, dataDir, sink, ready, stats, logf); err != nil {
 					if !reported {
 						reported = true
 						started <- result{channel: ch, err: err}
 					}
 					logf("event log channel %q stopped: %v", ch, err)
+					stats.update(ch, func(c *ChannelStat) {
+						c.State, c.Error = "failed", err.Error()
+						if errors.Is(err, errChannelNotFound) {
+							c.State = "not_present"
+						}
+					})
 					if !errors.Is(err, errChannelNotFound) && ctx.Err() == nil {
 						stopMu.Lock()
 						stopped = append(stopped, ch)
@@ -126,16 +146,25 @@ func CheckChannel(channel string) error {
 		return err
 	}
 	defer windows.CloseHandle(signal)
-	query := "*"
-	if strings.EqualFold(channel, "Security") {
-		query = securityQuery
-	}
-	sub, err := subscribe(signal, channel, query, 0, evtSubscribeToFutureEvents)
+	sub, err := subscribe(signal, channel, channelQuery(channel, false), 0, evtSubscribeToFutureEvents)
 	if err != nil {
 		return err
 	}
 	evtClose(sub)
 	return nil
+}
+
+// summarize condenses the stats for the heartbeat (channels that produced something, and problems).
+func summarize(all []ChannelStat) map[string]any {
+	read := map[string]int64{}
+	var parseErrs int64
+	for _, c := range all {
+		if c.Read > 0 {
+			read[c.Channel] = c.Read
+		}
+		parseErrs += c.ParseErrors
+	}
+	return map[string]any{"events_read": read, "parse_errors": parseErrs}
 }
 
 func bookmarkPath(dataDir, channel string) string {
@@ -148,11 +177,7 @@ func bookmarkPath(dataDir, channel string) string {
 	return filepath.Join(dataDir, "bookmarks", safe+".xml")
 }
 
-func followChannel(ctx context.Context, channel, dataDir string, sink model.Sink, ready func()) error {
-	query := "*"
-	if strings.EqualFold(channel, "Security") {
-		query = securityQuery
-	}
+func followChannel(ctx context.Context, channel, dataDir string, sink model.Sink, ready func(), stats *ChannelStats, logf func(string, ...any)) error {
 	signal, err := windows.CreateEvent(nil, 0, 0, nil)
 	if err != nil {
 		return err
@@ -165,12 +190,14 @@ func followChannel(ctx context.Context, channel, dataDir string, sink model.Sink
 	bookmark, _ := createBookmark("")
 	defer func() { evtClose(bookmark) }()
 
-	// Resume after the saved position only when one exists. A first run follows new events only
-	// (never replays years of history).
+	// Resume after the saved position when one exists. With no saved position (first run), the
+	// last 24 hours of sign-in and Remote Desktop history are read for the channels that matter
+	// and everything else follows new events only, so years of history are never replayed.
 	var sub uintptr
+	backfill := false
 	if saved, rerr := os.ReadFile(bmFile); rerr == nil && len(saved) > 0 {
 		if b, berr := createBookmark(string(saved)); berr == nil {
-			if s, serr := subscribe(signal, channel, query, b, evtSubscribeStartAfterBookmark|evtSubscribeStrict); serr == nil {
+			if s, serr := subscribe(signal, channel, channelQuery(channel, false), b, evtSubscribeStartAfterBookmark|evtSubscribeStrict); serr == nil {
 				evtClose(bookmark)
 				bookmark, sub = b, s
 			} else {
@@ -179,15 +206,26 @@ func followChannel(ctx context.Context, channel, dataDir string, sink model.Sink
 		}
 	}
 	if sub == 0 {
-		s, serr := subscribe(signal, channel, query, 0, evtSubscribeToFutureEvents)
-		if serr != nil {
-			return serr
+		if backfills(channel) {
+			if s, serr := subscribe(signal, channel, channelQuery(channel, true), 0, evtSubscribeStartAtOldest); serr == nil {
+				sub, backfill = s, true
+			} else {
+				logf("event log %q: history read failed (%v); following new events only", channel, serr)
+			}
 		}
-		sub = s
+		if sub == 0 {
+			s, serr := subscribe(signal, channel, channelQuery(channel, false), 0, evtSubscribeToFutureEvents)
+			if serr != nil {
+				return serr
+			}
+			sub = s
+		}
 	}
 	defer evtClose(sub)
+	stats.update(channel, func(c *ChannelStat) { c.State = "running"; c.Backfill = backfill })
 	ready()
 
+	var lastParseLog time.Time
 	handles := make([]uintptr, 64)
 	for ctx.Err() == nil {
 		if ev, _ := windows.WaitForSingleObject(signal, 1000); ev != windows.WAIT_OBJECT_0 {
@@ -203,10 +241,28 @@ func followChannel(ctx context.Context, channel, dataDir string, sink model.Sink
 				return fmt.Errorf("EvtNext: %w", e)
 			}
 			for i := uint32(0); i < returned; i++ {
-				if xmlText, err := renderXML(handles[i], evtRenderEventXML); err == nil {
-					if ev, err := eventfmt.Parse(xmlText); err == nil {
-						sink(ev)
+				xmlText, rerr := renderXML(handles[i], evtRenderEventXML)
+				var ev model.Event
+				perr := rerr
+				if perr == nil {
+					ev, perr = eventfmt.Parse(xmlText)
+				}
+				if perr != nil {
+					// Never lose an event silently: count it and keep the raw text so it can be investigated.
+					stats.update(channel, func(c *ChannelStat) { c.ParseErrors++ })
+					if time.Since(lastParseLog) > time.Minute {
+						lastParseLog = time.Now()
+						logf("event log %q: cannot read an event: %v", channel, perr)
 					}
+					sink(model.Event{Severity: model.SevWarning, Category: "agent",
+						Message: fmt.Sprintf("An event from %q could not be parsed: %v", channel, perr),
+						Data:    map[string]any{"action": "event_parse_failed", "channel": channel, "raw": truncateRaw(xmlText)}})
+				} else {
+					sink(ev)
+					stats.update(channel, func(c *ChannelStat) {
+						c.Read++
+						c.LastEventAt = time.Now().UTC().Format(time.RFC3339)
+					})
 				}
 				procEvtUpdateBookmark.Call(bookmark, handles[i])
 				evtClose(handles[i])
@@ -217,6 +273,13 @@ func followChannel(ctx context.Context, channel, dataDir string, sink model.Sink
 		}
 	}
 	return nil
+}
+
+func truncateRaw(s string) string {
+	if len(s) > 2000 {
+		return s[:2000] + "…"
+	}
+	return s
 }
 
 func subscribe(signal windows.Handle, channel, query string, bookmark uintptr, flags uint32) (uintptr, error) {
