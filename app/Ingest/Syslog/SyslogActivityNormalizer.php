@@ -155,6 +155,7 @@ final class SyslogActivityNormalizer
         }
 
         $port = (int) $value;
+
         return $port >= 1 && $port <= 65535 ? $port : null;
     }
 
