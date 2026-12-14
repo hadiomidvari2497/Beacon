@@ -107,4 +107,20 @@ class LogParsersTest extends TestCase
         $this->assertSame(['logon_ok', 'admin', null, 22], $this->parse('user admin logged in from 999.1.1.1 via ssh'));
         $this->assertNull($this->parse(str_repeat('A', 100000)));
     }
+
+    public function test_fortigate_traffic_and_admin_events(): void
+    {
+        $this->assertSame(
+            ['fw_drop', null, '10.0.0.9', 443],
+            $this->parse('date=2026-12-14 time=10:15:00 type=traffic subtype=forward srcip=10.0.0.9 dstip=203.0.113.8 dstport=443 action=deny'),
+        );
+        $this->assertSame(
+            ['logon_ok', 'net admin', '192.0.2.44', null],
+            $this->parse('date=2026-12-14 time=10:15:00 type=event subtype=system logdesc="Admin login successful" user="net admin" srcip=192.0.2.44'),
+        );
+        $this->assertSame(
+            ['security_alert', null, '198.51.100.8', 8080],
+            $this->parse('date=2026-12-14 time=10:15:00 type=utm subtype=webfilter srcip=198.51.100.8 dstport=8080 action=blocked'),
+        );
+    }
 }

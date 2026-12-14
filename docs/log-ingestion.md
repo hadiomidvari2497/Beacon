@@ -44,6 +44,25 @@ logging trap informational
 /system logging add topics=error action=beacon
 ```
 
+**FortiGate (FortiOS 6 و 7)**
+
+ارسال Syslog را از CLI فعال کنید:
+
+```text
+config log syslogd setting
+    set status enable
+    set server "BEACON_IP"
+    set port 514
+    set mode udp
+    set format default
+end
+config log syslogd filter
+    set severity information
+end
+```
+
+Beacon پیام‌های native key=value مربوط به traffic، ورود مدیر، تغییر پیکربندی، VPN و UTM را در صورت وجود فیلدهای لازم ساختاریافته می‌کند. متن خام بدون تغییر نگهداری می‌شود.
+
 **Linux (rsyslog)** — فایل `/etc/rsyslog.d/90-beacon.conf`:
 
 ```text
@@ -93,6 +112,7 @@ Worker علاوه بر ذخیره متن پیام، برای پیام‌های �
 | منبع | پیام‌های شناخته‌شده | `activity` |
 |---|---|---|
 | Cisco IOS | `%SEC_LOGIN` (ناموفق/موفق)، `%SYS-6-LOGOUT`، `%SYS-5-CONFIG_I`، `%LINK`/`%LINEPROTO`، `%OSPF-ADJCHG`، `%DUAL-NBRCHANGE`، `%BGP-ADJCHANGE`، `%SEC-6-IPACCESSLOGP` (denied) | `logon_failed`، `logon_ok`، `logoff`، `config_change`، `link_up`/`link_down`، `neighbor_change`، `acl_denied` |
+| FortiGate | لاگ‌های traffic، ورود مدیر، تغییر پیکربندی، VPN و UTM در قالب native key=value | `fw_drop`/`fw_log`، `logon_failed`/`logon_ok`، `config_change`، `vpn_*`، `security_alert` |
 | MikroTik | ورود/خروج/ورود ناموفق (ssh، winbox، api، web)، کاربران PPP/VPN، `ether1 link down`، `... added/changed/removed by`، لاگ فایروال | `logon_ok`، `logoff`، `logon_failed`، `link_*`، `config_change`، `fw_drop`/`fw_log` |
 | Asterisk / Issabel | ثبت ناموفق `chan_sip`، `Peer ... is now Reachable/UNREACHABLE`، PJSIP Contact، رویدادهای `SecurityEvent=` | `sip_auth_failed`، `sip_registered`، `sip_reachable`/`sip_unreachable` |
 | FreeRADIUS | `Login incorrect`، `Login OK`، `Invalid user` | `radius_reject`، `radius_accept` |

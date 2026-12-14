@@ -17,6 +17,7 @@ final class LogEnricher
         return new self([
             new CiscoIosParser,
             new MikroTikParser,
+            new FortiGateParser,
             new AsteriskParser,
             new FreeRadiusParser,
             new SshdParser,
