@@ -99,6 +99,7 @@ final class SyslogActivityNormalizer
             $result['activity'] = 'admin_failed';
             $result['actor'] = $m[1];
             $result['peer_ip'] = $this->ip($m[2]);
+
             return $result;
         }
 
@@ -106,12 +107,14 @@ final class SyslogActivityNormalizer
             $result['activity'] = 'admin_login';
             $result['actor'] = $m[1];
             $result['peer_ip'] = $this->ip($m[2]);
+
             return $result;
         }
 
         if (preg_match('/(?:logged out|logged out from).*?user\\s+([^\\s]+)/i', $message, $m)) {
             $result['activity'] = 'admin_logout';
             $result['actor'] = $m[1];
+
             return $result;
         }
 
@@ -120,11 +123,13 @@ final class SyslogActivityNormalizer
             $result['peer_ip'] = $this->ip($m[1]);
             $result['port'] = $this->port($m[4] ?? null);
             $result['activity'] = preg_match('/\\b(drop|reject|blocked)\\b/i', $message) ? 'firewall_block' : 'firewall_traffic';
+
             return $result;
         }
 
         if (preg_match('/(?:interface|link).*?([A-Za-z0-9._-]+).*?\\b(up|down)\\b/i', $message, $m)) {
             $result['activity'] = strtolower($m[2]) === 'up' ? 'interface_up' : 'interface_down';
+
             return $result;
         }
 
