@@ -54,6 +54,10 @@ export interface EventRow {
   severity: number | null
   severity_label: string | null
   app_name: string | null
+  activity: string | null
+  peer_ip: string | null
+  port: number | null
+  actor: string | null
   protocol: string
   message: string
   explanation?: { summary: string; meaning: string; action: string | null; category: string; matched: boolean }
