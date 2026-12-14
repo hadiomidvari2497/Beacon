@@ -6,6 +6,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -397,6 +398,48 @@ func cmdDiagnose() int {
 			fmt.Printf("  FAIL  %s: %v\n", ch, err)
 		} else {
 			fmt.Printf("  ok    %s\n", ch)
+		}
+	}
+
+	fmt.Println("\nWhat the running service has actually read (updated every 30 s):")
+	if updated, chans, err := collector.LoadStats(platform.DataDir()); err != nil {
+		fmt.Println("  no statistics yet - the service is not running, or was just started:", err)
+	} else {
+		fmt.Println("  last update:", updated)
+		for _, c := range chans {
+			last := c.LastEventAt
+			if last == "" {
+				last = "-"
+			}
+			extra := ""
+			if c.Backfill {
+				extra += " (read last 24h history)"
+			}
+			if c.Error != "" {
+				extra += " error: " + c.Error
+			}
+			fmt.Printf("  %-12s read=%-6d parse_errors=%-3d last=%s  %s%s\n", c.State, c.Read, c.ParseErrors, last, c.Channel, extra)
+		}
+	}
+
+	fmt.Println("\nEnd-to-end test (sends one test event to the server):")
+	if token, err := platform.Unprotect(cfg.TokenProtected); err != nil {
+		fmt.Println("  FAIL  token unreadable:", err)
+	} else {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		err := transport.New(cfg.ServerURL, token, version, cfg.TLSPinSHA256).SendEvents(ctx, cfg.DeviceID, []model.Event{{
+			OccurredAt: time.Now().UTC(), Severity: model.SevInfo, Category: "agent",
+			Message: "Diagnostic test event sent by 'beacon-agent diagnose'",
+			Data:    map[string]any{"action": "diagnose_test"},
+		}})
+		cancel()
+		switch {
+		case err == nil:
+			fmt.Println("  ok    the server accepted the event - look for it in Log Explorer (category: agent)")
+		case errors.Is(err, transport.ErrPending):
+			fmt.Println("  WAIT  the device is not approved yet: approve it in the Beacon panel (Devices)")
+		default:
+			fmt.Println("  FAIL ", err)
 		}
 	}
 
