@@ -59,7 +59,7 @@ final class SyslogActivityNormalizer
         $result['actor'] = $this->first($fields, ['user', 'unauthuser', 'xauthuser', 'vpnuser']);
 
         if ($type === 'traffic') {
-            if (in_array($action, ['deny', 'blocked', 'drop', 'close'], true)) {
+            if (in_array($action, ['deny', 'blocked', 'drop'], true)) {
                 $result['activity'] = 'firewall_block';
             } elseif (in_array($action, ['accept', 'start', 'pass'], true)) {
                 $result['activity'] = 'firewall_allow';
