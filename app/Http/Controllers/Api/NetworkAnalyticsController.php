@@ -113,6 +113,7 @@ class NetworkAnalyticsController
             'ssh_failed' => array_sum(array_column($ssh, 'failed')),
             'failed_logons' => array_sum(array_column($failed, 'attempts')),
             'hosts' => DB::table('log_events')->where('received_at', '>=', $from)->whereNotNull('activity')->distinct()->count('hostname'),
+            'total_events' => DB::table('log_events')->where('received_at', '>=', $from)->count(),
             'activity_events' => DB::table('log_events')->where('received_at', '>=', $from)->whereNotNull('activity')->count(),
         ];
 

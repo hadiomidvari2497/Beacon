@@ -71,6 +71,7 @@ class RemoteAgentInstaller
                .' --url '.escapeshellarg(rtrim((string) config('app.url'), '/'))
                .' --device-id '.escapeshellarg((string) $deviceId)
                .' --token-file '.escapeshellarg($remoteDir.'/agent-token')
+               .$this->tlsOptions()
                .'; rc=$?; echo "__BEACON_EXIT:$rc"';
 
             $output = (string) $ssh->exec($command);
@@ -94,6 +95,21 @@ class RemoteAgentInstaller
                 $sftp->disconnect();
             }
         }
+    }
+
+    /** Extra install.sh options for servers whose HTTPS certificate is self-signed. */
+    private function tlsOptions(): string
+    {
+        $options = '';
+        $pin = config('beacon.agent.tls_pin');
+        if (is_string($pin) && preg_match('/^(sha256:)?[0-9a-f:]{64,95}$/i', $pin)) {
+            $options .= ' --pin '.escapeshellarg($pin);
+        }
+        if (config('beacon.agent.insecure_download')) {
+            $options .= ' --insecure';
+        }
+
+        return $options;
     }
 
     private function connect(array $credentials): SSH2
