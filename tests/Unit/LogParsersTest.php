@@ -123,5 +123,4 @@ class LogParsersTest extends TestCase
             $this->parse('date=2026-12-14 time=10:15:00 type=utm subtype=webfilter srcip=198.51.100.8 dstport=8080 action=blocked'),
         );
     }
-
 }
