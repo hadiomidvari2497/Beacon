@@ -60,6 +60,7 @@ export interface EventRow {
   actor?: string | null
   peer_ip?: string | null
   port?: number | null
+  vendor_data?: Record<string, string | number> | null
   explanation?: { summary: string; meaning: string; action: string | null; category: string; matched: boolean }
   device: { uuid: string; name: string } | null
   raw?: string

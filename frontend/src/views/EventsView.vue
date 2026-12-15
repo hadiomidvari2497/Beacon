@@ -32,7 +32,7 @@ const { t, n, dir, ago } = useLocale()
 const toast = useToast()
 
 /** -1 and 'all' mean "no filter": PrimeVue Select only shows a label for a real option value. */
-const ACTIVITIES = ['logon_failed', 'logon_ok', 'logoff', 'link_down', 'link_up', 'config_change', 'neighbor_change', 'acl_denied', 'fw_drop', 'sip_auth_failed', 'sip_registered', 'sip_unreachable', 'radius_reject', 'radius_accept'] as const
+const ACTIVITIES = ['logon_failed', 'logon_ok', 'logoff', 'link_down', 'link_up', 'config_change', 'neighbor_change', 'acl_denied', 'fw_drop', 'fw_log', 'sip_auth_failed', 'sip_registered', 'sip_unreachable', 'radius_reject', 'radius_accept'] as const
 
 const filters = reactive<{ q: string; severity: number; device: string; activity: string; range: Range; from: string; to: string }>({
   q: '',
@@ -361,6 +361,16 @@ const fields = computed(() => {
             <p class="mt-1 text-sm leading-relaxed">{{ shown.explanation.action }}</p>
           </div>
           <p v-if="!shown.explanation.matched" class="mt-3 text-xs text-(--app-muted)">{{ t('ev.explain.notMatched') }}</p>
+        </section>
+
+        <section v-if="shown.vendor_data && Object.keys(shown.vendor_data).length > 0">
+          <h3 class="mb-3 text-sm font-bold">{{ t('ev.fortigate.title') }}</h3>
+          <dl class="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
+            <div v-for="(value, key) in shown.vendor_data" :key="key" class="min-w-0">
+              <dt class="text-xs uppercase text-(--app-muted)">{{ String(key).replaceAll('_', ' ') }}</dt>
+              <dd class="mono break-all text-sm font-medium">{{ value }}</dd>
+            </div>
+          </dl>
         </section>
 
         <section>

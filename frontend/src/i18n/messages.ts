@@ -252,6 +252,7 @@ const fa = {
   'ev.activity.neighbor_change': 'تغییر همسایه مسیریابی',
   'ev.activity.acl_denied': 'مسدودشده با ACL',
   'ev.activity.fw_drop': 'مسدودشده با فایروال',
+  'ev.activity.fw_log': 'ترافیک فایروال',
   'ev.activity.sip_auth_failed': 'احراز SIP ناموفق',
   'ev.activity.sip_registered': 'ثبت SIP موفق',
   'ev.activity.sip_unreachable': 'داخلی SIP در دسترس نیست',
@@ -261,6 +262,7 @@ const fa = {
   'ev.explain.action': 'پیشنهاد برای بررسی',
   'ev.explain.notMatched': 'این پیام با الگوهای فعلی Beacon تطبیق داده نشد؛ توضیح بالا عمومی است.',
   'ev.f.message': 'متن اصلی لاگ',
+  'ev.fortigate.title': 'جزئیات ترافیک FortiGate',
   'ev.f.raw': 'پیام خام',
   'ev.detail.loadingRaw': 'در حال دریافت پیام خام…',
 
@@ -764,6 +766,7 @@ const en: Record<MessageKey, string> = {
   'ev.activity.neighbor_change': 'Routing neighbor change',
   'ev.activity.acl_denied': 'Blocked by ACL',
   'ev.activity.fw_drop': 'Blocked by firewall',
+  'ev.activity.fw_log': 'Firewall traffic',
   'ev.activity.sip_auth_failed': 'SIP auth failed',
   'ev.activity.sip_registered': 'SIP registered',
   'ev.activity.sip_unreachable': 'SIP extension unreachable',
@@ -773,6 +776,7 @@ const en: Record<MessageKey, string> = {
   'ev.explain.action': 'Suggested follow-up',
   'ev.explain.notMatched': 'This message did not match a known Beacon pattern; the explanation above is generic.',
   'ev.f.message': 'Original log message',
+  'ev.fortigate.title': 'FortiGate traffic details',
   'ev.f.raw': 'Raw message',
   'ev.detail.loadingRaw': 'Loading raw message…',
 

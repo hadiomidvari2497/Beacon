@@ -214,4 +214,39 @@ class SyslogProcessorTest extends TestCase
         $this->assertSame('rtr-core-01', $event->hostname);
         $this->assertSame('config_change', $event->activity);
     }
+
+    public function test_fortigate_traffic_fields_are_persisted_as_structured_vendor_data(): void
+    {
+        $device = $this->device('10.10.0.40');
+        Source::create(['device_id' => $device->id, 'name' => 'Syslog', 'type' => 'syslog']);
+        $queue = new ArrayIngestQueue;
+        $queue->push([$this->item(
+            '10.10.0.40',
+            '<189>Dec 15 12:00:00 fortigate date=2026-12-15 time=12:00:00 type=traffic subtype=forward srcip=10.1.2.3 dstip=203.0.113.8 srcport=51514 dstport=443 proto=6 service="HTTPS" action=accept policyid=12 srcintf="lan" dstintf="wan1" sentbyte=1200 rcvdbyte=8400 sentpkt=10 rcvdpkt=12 duration=60 sessionid=98765',
+        )]);
+
+        $this->processor($queue)->processBatch(100);
+
+        $event = LogEvent::firstOrFail();
+        $this->assertSame('fw_log', $event->activity);
+        $this->assertSame([
+            'srcip' => '10.1.2.3',
+            'dstip' => '203.0.113.8',
+            'srcport' => 51514,
+            'dstport' => 443,
+            'proto' => 6,
+            'service' => 'HTTPS',
+            'action' => 'accept',
+            'policyid' => 12,
+            'srcintf' => 'lan',
+            'dstintf' => 'wan1',
+            'sentbyte' => 1200,
+            'rcvdbyte' => 8400,
+            'sentpkt' => 10,
+            'rcvdpkt' => 12,
+            'duration' => 60,
+            'sessionid' => 98765,
+        ], $event->vendor_data);
+    }
+
 }

@@ -7,6 +7,13 @@ namespace App\Ingest\Parsers;
  */
 final class FortiGateParser implements LogParser
 {
+    private const TRAFFIC_FIELDS = [
+        'srcip', 'dstip', 'srcport', 'dstport', 'proto', 'service', 'action',
+        'policyid', 'policytype', 'srcintf', 'dstintf', 'sentbyte', 'rcvdbyte',
+        'sentpkt', 'rcvdpkt', 'duration', 'sessionid', 'direction', 'app',
+        'appcat', 'trandisp', 'transip', 'transport',
+    ];
+
     public function parse(string $message, ?string $appName = null): ?ParsedLog
     {
         $fields = $this->fields($message);
@@ -28,6 +35,7 @@ final class FortiGateParser implements LogParser
                 $actor,
                 $peerIp,
                 $port,
+                $this->trafficContext($fields),
             );
         }
 
@@ -64,12 +72,43 @@ final class FortiGateParser implements LogParser
     }
 
     /**
+     * Preserve common traffic fields in a typed, bounded structure; raw log text remains unchanged.
+     *
+     * @param array<string, string> $fields
+     * @return array<string, int|string>
+     */
+    private function trafficContext(array $fields): array
+    {
+        $context = [];
+        foreach (self::TRAFFIC_FIELDS as $key) {
+            if (!isset($fields[$key]) || $fields[$key] === '') {
+                continue;
+            }
+
+            $value = $fields[$key];
+            if (in_array($key, ['srcip', 'dstip', 'transip'], true)) {
+                if (filter_var($value, FILTER_VALIDATE_IP) !== false) {
+                    $context[$key] = $value;
+                }
+            } elseif (in_array($key, ['srcport', 'dstport', 'proto', 'policyid', 'sentbyte', 'rcvdbyte', 'sentpkt', 'rcvdpkt', 'duration', 'sessionid'], true)) {
+                if (ctype_digit($value)) {
+                    $context[$key] = (int) $value;
+                }
+            } else {
+                $context[$key] = mb_substr($value, 0, 190);
+            }
+        }
+
+        return $context;
+    }
+
+    /**
      * @return array<string, string>
      */
     private function fields(string $message): array
     {
         preg_match_all(
-            '/([A-Za-z][A-Za-z0-9_]*)=("(?:\\\\.|[^"\\\\])*"|[^\\s]+)/',
+            '/([A-Za-z][A-Za-z0-9_]*)=("(?:\\\\.|[^"\\\\])*"|[^\s]+)/',
             $message,
             $matches,
             PREG_SET_ORDER,
