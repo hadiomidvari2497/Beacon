@@ -262,6 +262,7 @@ const fa = {
   'ev.explain.action': 'پیشنهاد برای بررسی',
   'ev.explain.notMatched': 'این پیام با الگوهای فعلی Beacon تطبیق داده نشد؛ توضیح بالا عمومی است.',
   'ev.f.message': 'متن اصلی لاگ',
+  'ev.fortigate.title': 'جزئیات ترافیک FortiGate',
   'ev.f.raw': 'پیام خام',
   'ev.detail.loadingRaw': 'در حال دریافت پیام خام…',
 
@@ -775,6 +776,7 @@ const en: Record<MessageKey, string> = {
   'ev.explain.action': 'Suggested follow-up',
   'ev.explain.notMatched': 'This message did not match a known Beacon pattern; the explanation above is generic.',
   'ev.f.message': 'Original log message',
+  'ev.fortigate.title': 'FortiGate traffic details',
   'ev.f.raw': 'Raw message',
   'ev.detail.loadingRaw': 'Loading raw message…',
 
