@@ -123,4 +123,34 @@ class LogParsersTest extends TestCase
             $this->parse('date=2026-12-14 time=10:15:00 type=utm subtype=webfilter srcip=198.51.100.8 dstport=8080 action=blocked'),
         );
     }
+
+    public function test_fortigate_forward_traffic_preserves_session_fields(): void
+    {
+        $message = 'date=2026-12-15 time=12:00:00 type=traffic subtype=forward srcip=10.1.2.3 dstip=203.0.113.8 srcport=51514 dstport=443 proto=6 service="HTTPS" action=accept policyid=12 srcintf="lan" dstintf="wan1" sentbyte=1200 rcvdbyte=8400 sentpkt=10 rcvdpkt=12 duration=60 sessionid=98765';
+        $parsed = LogEnricher::default()->enrich($message);
+
+        $this->assertNotNull($parsed);
+        $this->assertSame('fw_log', $parsed->activity);
+        $this->assertSame('10.1.2.3', $parsed->peerIp);
+        $this->assertSame(443, $parsed->port);
+        $this->assertSame([
+            'srcip' => '10.1.2.3',
+            'dstip' => '203.0.113.8',
+            'srcport' => 51514,
+            'dstport' => 443,
+            'proto' => 6,
+            'service' => 'HTTPS',
+            'action' => 'accept',
+            'policyid' => 12,
+            'srcintf' => 'lan',
+            'dstintf' => 'wan1',
+            'sentbyte' => 1200,
+            'rcvdbyte' => 8400,
+            'sentpkt' => 10,
+            'rcvdpkt' => 12,
+            'duration' => 60,
+            'sessionid' => 98765,
+        ], $parsed->context);
+    }
+
 }
