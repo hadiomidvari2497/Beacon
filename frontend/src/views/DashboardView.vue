@@ -141,6 +141,44 @@ onBeforeUnmount(() => clearInterval(timer))
       </section>
       <p v-else class="text-sm text-(--app-muted)">{{ t('dash.viewerNote') }}</p>
 
+      <section v-if="canManage" class="panel p-5">
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <h2 class="font-bold">{{ t('dash.ingest.title') }}</h2>
+          <span class="text-xs text-(--app-muted)">{{ t('dash.ingest.note') }}</span>
+        </div>
+        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div>
+            <p class="text-sm text-(--app-muted)">{{ t('dash.ingest.receiver') }}</p>
+            <p class="mt-1 font-semibold" :class="status?.receiver.alive ? 'text-(--ok)' : 'text-(--bad)'">
+              {{ status?.receiver.alive ? t('live.up') : t('live.stopped') }}
+            </p>
+            <p class="mt-1 text-xs text-(--app-muted)">{{ status?.receiver.last_seen_at ? ago(status.receiver.last_seen_at) : t('common.never') }}</p>
+          </div>
+          <div>
+            <p class="text-sm text-(--app-muted)">{{ t('dash.ingest.worker') }}</p>
+            <p class="mt-1 font-semibold" :class="status?.worker.alive ? 'text-(--ok)' : 'text-(--bad)'">
+              {{ status?.worker.alive ? t('live.up') : t('live.stopped') }}
+            </p>
+            <p class="mt-1 text-xs text-(--app-muted)">{{ status?.worker.last_seen_at ? ago(status.worker.last_seen_at) : t('common.never') }}</p>
+          </div>
+          <div>
+            <p class="text-sm text-(--app-muted)">{{ t('dash.ingest.udp') }}</p>
+            <p class="num mt-1 text-xl font-semibold">{{ n(status?.counters.received_udp ?? 0) }}</p>
+            <p class="mt-1 text-xs text-(--app-muted)">{{ t('dash.ingest.received') }}</p>
+          </div>
+          <div>
+            <p class="text-sm text-(--app-muted)">{{ t('dash.ingest.tcp') }}</p>
+            <p class="num mt-1 text-xl font-semibold">{{ n(status?.counters.received_tcp ?? 0) }}</p>
+            <p class="mt-1 text-xs text-(--app-muted)">{{ t('dash.ingest.received') }}</p>
+          </div>
+        </div>
+        <div class="mt-4 flex flex-wrap gap-x-6 gap-y-2 border-t border-(--app-border) pt-3 text-sm">
+          <span>{{ t('dash.ingest.unknown') }}: <strong class="num">{{ n(status?.counters.dropped_unknown_source ?? 0) }}</strong></span>
+          <span>{{ t('dash.ingest.queueError') }}: <strong class="num">{{ n(status?.counters.dropped_queue_error ?? 0) }}</strong></span>
+          <span>{{ t('dash.ingest.backpressure') }}: <strong class="num">{{ n(status?.counters.dropped_backpressure ?? 0) }}</strong></span>
+        </div>
+      </section>
+
       <div class="grid gap-5 lg:grid-cols-3">
         <section class="panel p-5 lg:col-span-2">
           <h2 class="font-bold">{{ t('dash.activity.title') }}</h2>
