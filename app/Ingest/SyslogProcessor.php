@@ -13,6 +13,10 @@ use DateTimeZone;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
+/**
+ * Drains the ingest queue: parse, attribute to a device, store, acknowledge.
+ * Events from unknown sender IPs are dropped unless acceptUnknownSources is on.
+ */
 final class SyslogProcessor
 {
     private const FORMAT = 'Y-m-d H:i:s.u';
@@ -33,6 +37,9 @@ final class SyslogProcessor
         $this->enricher = $enricher ?? LogEnricher::default();
     }
 
+    /**
+     * @return int number of items taken from the queue
+     */
     public function processBatch(int $size): int
     {
         $items = $this->queue->claim($size);
@@ -67,6 +74,7 @@ final class SyslogProcessor
                 'received_at' => $receivedAt->format(self::FORMAT),
                 'occurred_at' => $message->occurredAt?->format(self::FORMAT),
                 'source_ip' => DeviceResolver::normalize($ip),
+                // Many devices (Cisco, MikroTik) omit their name; fall back to the registered device name.
                 'hostname' => $message->hostname ?? ($match['name'] ?? null),
                 'facility' => $message->facility,
                 'severity' => $message->severity,
@@ -121,7 +129,9 @@ final class SyslogProcessor
     }
 
     /**
-     * @param array{devices: array<int, string>, sources: array<int, string>} $lastEvent
+     * Syslog devices have no agent heartbeat, so incoming events count as liveness.
+     *
+     * @param  array{devices: array<int, string>, sources: array<int, string>}  $lastEvent
      */
     private function touchLiveness(array $lastEvent): void
     {
