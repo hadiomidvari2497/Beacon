@@ -30,6 +30,7 @@ class LogEvent extends Model
             'occurred_at' => 'datetime',
             'facility' => 'integer',
             'severity' => 'integer',
+            'vendor_data' => 'array',
         ];
     }
 
@@ -64,6 +65,7 @@ class LogEvent extends Model
             'actor' => $this->actor,
             'peer_ip' => $this->peer_ip,
             'port' => $this->port,
+            'vendor_data' => $this->vendor_data,
             'explanation' => app(LogExplainer::class)->explain($this->message, $this->app_name, $this->severity),
             'device' => $this->device ? ['uuid' => $this->device->uuid, 'name' => $this->device->name] : null,
         ];
