@@ -364,7 +364,7 @@ const fields = computed(() => {
         </section>
 
         <section v-if="shown.vendor_data && Object.keys(shown.vendor_data).length > 0">
-          <h3 class="mb-3 text-sm font-bold">FortiGate traffic details</h3>
+          <h3 class="mb-3 text-sm font-bold">{{ t('ev.fortigate.title') }}</h3>
           <dl class="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
             <div v-for="(value, key) in shown.vendor_data" :key="key" class="min-w-0">
               <dt class="text-xs uppercase text-(--app-muted)">{{ String(key).replaceAll('_', ' ') }}</dt>
