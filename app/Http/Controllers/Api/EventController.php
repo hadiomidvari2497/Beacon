@@ -47,7 +47,13 @@ class EventController
                 'activity' => ['nullable', 'string', 'max:32'],
                 'severity_max' => ['nullable', 'integer', 'between:0,7'],
             ])->validate();
-            $data = array_merge($expression, $data);
+            $data['q'] = $expression['q'] ?? null;
+            unset($expression['q']);
+            foreach ($expression as $key => $value) {
+                if (! isset($data[$key]) || $data[$key] === '') {
+                    $data[$key] = $value;
+                }
+            }
         }
 
         $filters = [
