@@ -54,7 +54,7 @@ class SavedSearchController
             'filters' => $filters,
         ]);
 
-        return response()->json(['data' => $saved->only(['id', 'name', 'filters', 'created_at'])], 201);
+        return response()->json(['data' => $saved->toArray()], 201);
     }
 
     public function destroy(Request $request, int $savedSearch): JsonResponse
