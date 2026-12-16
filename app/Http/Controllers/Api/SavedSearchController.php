@@ -26,6 +26,7 @@ class SavedSearchController
 
     public function store(Request $request): JsonResponse
     {
+        $request->merge(['name' => trim((string) $request->input('name', ''))]);
         $data = $request->validate([
             'name' => ['required', 'string', 'min:1', 'max:80', Rule::unique('saved_searches', 'name')->where(fn ($query) => $query->where('user_id', $request->user()->id))],
             'filters' => ['required', 'array'],
