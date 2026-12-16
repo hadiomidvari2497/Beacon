@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\NotificationChannelController;
 use App\Http\Controllers\Api\PublicAgentDownloadController;
 use App\Http\Controllers\Api\RemoteAgentInstallationController;
 use App\Http\Controllers\Api\SourceController;
+use App\Http\Controllers\Api\SavedSearchController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', HealthController::class)->name('api.health');
@@ -38,7 +39,10 @@ Route::middleware('auth.api')->group(function (): void {
         Route::get('/agents/download/{file}', AgentDownloadController::class)
             ->where('file', '[A-Za-z0-9._-]+')
             ->name('api.agents.download');
-        Route::get('/events', [EventController::class, 'index'])->name('api.events.index');\n        Route::get('/saved-searches', [SavedSearchController::class, 'index'])->name('api.saved-searches.index');\n        Route::post('/saved-searches', [SavedSearchController::class, 'store'])->name('api.saved-searches.store');\n        Route::delete('/saved-searches/{savedSearch}', [SavedSearchController::class, 'destroy'])->whereNumber('savedSearch')->name('api.saved-searches.destroy');
+        Route::get('/events', [EventController::class, 'index'])->name('api.events.index');
+        Route::get('/saved-searches', [SavedSearchController::class, 'index'])->name('api.saved-searches.index');
+        Route::post('/saved-searches', [SavedSearchController::class, 'store'])->name('api.saved-searches.store');
+        Route::delete('/saved-searches/{savedSearch}', [SavedSearchController::class, 'destroy'])->whereNumber('savedSearch')->name('api.saved-searches.destroy');
         Route::get('/alerts', [AlertController::class, 'index'])->name('api.alerts.index');
         Route::get('/analytics/network', NetworkAnalyticsController::class)->name('api.analytics.network');
         Route::get('/events/{event}', [EventController::class, 'show'])
