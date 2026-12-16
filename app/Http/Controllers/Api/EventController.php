@@ -17,7 +17,7 @@ class EventController
             'device' => ['nullable', 'uuid', 'exists:devices,uuid'],
             'severity_max' => ['nullable', 'integer', 'between:0,7'],
             'from' => ['nullable', 'date'],
-            'to' => ['nullable', 'date', 'after_or_equal:from'],
+            'to' => ['nullable', 'date'],
             'q' => ['nullable', 'string', 'max:200'],
             'hostname' => ['nullable', 'string', 'max:255'],
             'source_ip' => ['nullable', 'ip'],
