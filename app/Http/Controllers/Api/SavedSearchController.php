@@ -27,7 +27,7 @@ class SavedSearchController
     public function store(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'name' => ['required', 'string', 'min:1', 'max:80'],
+            'name' => ['required', 'string', 'min:1', 'max:80', Rule::unique('saved_searches', 'name')->where(fn ($query) => $query->where('user_id', $request->user()->id))],
             'filters' => ['required', 'array'],
             'filters.q' => ['nullable', 'string', 'max:200'],
             'filters.severity_max' => ['nullable', 'integer', 'between:0,7'],
