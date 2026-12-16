@@ -25,25 +25,26 @@ final class FortiGateParser implements LogParser
 
         $subtype = strtolower($fields['subtype'] ?? '');
         $action = strtolower($fields['action'] ?? '');
-        $peerIp = $this->ip($fields['srcip'] ?? $fields['remip'] ?? $fields['src'] ?? null);
+        $peerIp = $this->ip($fields['srcip'] ?? $fields['remip'] ?? $fields['src'] ?? null) ?? $this->adminAddress($fields);
         $port = $this->port($fields['dstport'] ?? $fields['dport'] ?? null);
         $actor = $this->first($fields, ['user', 'unauthuser', 'xauthuser', 'vpnuser']);
 
         if ($type === 'traffic') {
-            return new ParsedLog(
-                in_array($action, ['deny', 'blocked', 'drop'], true) ? 'fw_drop' : 'fw_log',
-                $actor,
-                $peerIp,
-                $port,
-                $this->trafficContext($fields),
-            );
+            $blocked = in_array($action, ['deny', 'blocked', 'drop', 'dropped'], true)
+                || strtolower($fields['utmaction'] ?? '') === 'block';
+
+            return new ParsedLog($blocked ? 'fw_drop' : 'fw_log', $actor, $peerIp, $port, $this->trafficContext($fields));
         }
 
         if ($type === 'event' && in_array($subtype, ['system', 'user', 'admin'], true)) {
             $description = strtolower(implode(' ', [$fields['logdesc'] ?? '', $fields['msg'] ?? '', $message]));
 
-            if (preg_match('/login failed|failed login|authentication failure/', $description) === 1) {
+            if ($this->failedLogin($fields, $description)) {
                 return new ParsedLog('logon_failed', $actor, $peerIp);
+            }
+
+            if (preg_match('/logout|logged out|log out/', $description) === 1) {
+                return new ParsedLog('logoff', $actor, $peerIp);
             }
 
             if (preg_match('/login successful|logged in|admin login/', $description) === 1) {
@@ -59,6 +60,11 @@ final class FortiGateParser implements LogParser
 
         if ($type === 'vpn' || $subtype === 'vpn') {
             $description = strtolower(implode(' ', [$fields['logdesc'] ?? '', $action, $message]));
+
+            if ($this->failedLogin($fields, $description)) {
+                return new ParsedLog('logon_failed', $actor, $peerIp, $port);
+            }
+
             $activity = preg_match('/down|disconnect|tunnel-down/', $description) === 1 ? 'vpn_down' : 'vpn_event';
 
             return new ParsedLog($activity, $actor, $peerIp, $port);
@@ -100,6 +106,38 @@ final class FortiGateParser implements LogParser
         }
 
         return $context;
+    }
+
+    /**
+     * @param array<string, string> $fields
+     */
+    private function failedLogin(array $fields, string $description): bool
+    {
+        if (preg_match('/login fail|ssl-login-fail|failed login|authentication fail|auth fail|invalid user/', $description) === 1) {
+            return true;
+        }
+
+        return in_array(strtolower($fields['status'] ?? ''), ['failed', 'fail', 'failure'], true)
+            && in_array(strtolower($fields['action'] ?? ''), ['login', 'auth', 'authentication'], true);
+    }
+
+    /**
+     * Admin events may contain the client address only in ui="https(ip)" or msg.
+     *
+     * @param array<string, string> $fields
+     */
+    private function adminAddress(array $fields): ?string
+    {
+        foreach ([$fields['ui'] ?? '', $fields['msg'] ?? ''] as $text) {
+            if (preg_match('/\\b[a-z]+\\(([0-9a-f:.]+?)(?::\\d+)?\\)/i', $text, $match) === 1) {
+                $address = $this->ip($match[1]);
+                if ($address !== null) {
+                    return $address;
+                }
+            }
+        }
+
+        return null;
     }
 
     /**
