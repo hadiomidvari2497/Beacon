@@ -153,4 +153,40 @@ class LogParsersTest extends TestCase
         ], $parsed->context);
     }
 
+
+    public function test_fortigate_login_events_keep_client_ip_and_preserve_traffic_context(): void
+    {
+        $failedAdmin = 'date=2026-12-14 type="event" subtype="system" logdesc="Admin login failed" user="admin" ui="https(203.0.113.9)" action="login" status="failed" msg="Administrator login failed from https(203.0.113.9)"';
+        $parsed = LogEnricher::default()->enrich($failedAdmin);
+        $this->assertNotNull($parsed);
+        $this->assertSame('logon_failed', $parsed->activity);
+        $this->assertSame('203.0.113.9', $parsed->peerIp);
+
+        $vpnFailed = 'date=2026-12-14 type="event" subtype="vpn" logdesc="SSL VPN login fail" action="ssl-login-fail" remip=198.51.100.7 user="bob"';
+        $parsed = LogEnricher::default()->enrich($vpnFailed);
+        $this->assertNotNull($parsed);
+        $this->assertSame('logon_failed', $parsed->activity);
+        $this->assertSame('198.51.100.7', $parsed->peerIp);
+
+        $logout = 'date=2026-12-14 type="event" subtype="system" logdesc="Admin logout successful" user="admin" ui="GUI(10.0.0.5)" action="logout"';
+        $parsed = LogEnricher::default()->enrich($logout);
+        $this->assertNotNull($parsed);
+        $this->assertSame('logoff', $parsed->activity);
+        $this->assertSame('10.0.0.5', $parsed->peerIp);
+
+        $blocked = 'date=2026-12-14 type="traffic" subtype="forward" srcip=10.0.0.9 dstip=203.0.113.8 dstport=80 action="accept" utmaction="block"';
+        $parsed = LogEnricher::default()->enrich($blocked);
+        $this->assertNotNull($parsed);
+        $this->assertSame('fw_drop', $parsed->activity);
+
+        $traffic = 'date=2026-12-15 type=traffic subtype=forward srcip=10.1.2.3 dstip=203.0.113.8 srcport=51514 dstport=443 proto=6 service="HTTPS" action=accept policyid=12 srcintf="lan" dstintf="wan1" sentbyte=1200 rcvdbyte=8400 sentpkt=10 rcvdpkt=12 duration=60 sessionid=98765';
+        $parsed = LogEnricher::default()->enrich($traffic);
+        $this->assertNotNull($parsed);
+        $this->assertSame('fw_log', $parsed->activity);
+        $this->assertSame(12, $parsed->context['policyid']);
+        $this->assertSame('203.0.113.8', $parsed->context['dstip']);
+        $this->assertSame(8400, $parsed->context['rcvdbyte']);
+        $this->assertSame(98765, $parsed->context['sessionid']);
+    }
+
 }
