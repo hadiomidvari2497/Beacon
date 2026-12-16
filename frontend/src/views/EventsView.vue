@@ -47,6 +47,7 @@ const filters = reactive<{ q: string; severity: number; device: string; activity
   severity: -1,
   device: 'all',
   range: '24h',
+  src_ip: '', dst_ip: '', src_port: '', dst_port: '', action: '', policy_id: '',
 })
 const live = ref(false)
 const rows = ref<EventRow[]>([])
@@ -54,7 +55,11 @@ const cursor = ref<string | null>(null)
 const loading = ref(true)
 const loadingMore = ref(false)
 const error = ref('')
-const devices = ref<DeviceRow[]>([])\nconst savedSearches = ref<SavedSearch[]>([])\nconst selectedSavedSearch = ref('')\nconst saveName = ref('')\nconst savedSearchOptions = computed(() => savedSearches.value.map((item) => ({ label: item.name, value: String(item.id) })))
+const devices = ref<DeviceRow[]>([])
+const savedSearches = ref<SavedSearch[]>([])
+const selectedSavedSearch = ref('')
+const saveName = ref('')
+const savedSearchOptions = computed(() => savedSearches.value.map((item) => ({ label: item.name, value: String(item.id) })))
 
 const canListDevices = hasRole('admin', 'operator')
 
@@ -250,6 +255,7 @@ function clearFilters() {
 
 onMounted(() => {
   void reload()
+  void loadSavedSearches()
   if (canListDevices) fetchAllDevices().then((list) => (devices.value = list)).catch(() => undefined)
 })
 onBeforeUnmount(() => {
@@ -346,6 +352,20 @@ const fields = computed(() => {
         {{ t('ev.live') }}
       </label>
       <Button icon="pi pi-refresh" :aria-label="t('common.refresh')" severity="secondary" variant="outlined" :loading="loading" @click="reload" />
+      <div class="grid w-full grid-cols-2 gap-2 border-t border-(--app-border-soft) pt-3 sm:grid-cols-3 lg:grid-cols-6">
+        <InputText v-model="filters.src_ip" :placeholder="t('ev.filter.srcIp')" class="w-full" />
+        <InputText v-model="filters.dst_ip" :placeholder="t('ev.filter.dstIp')" class="w-full" />
+        <InputText v-model="filters.src_port" type="number" min="0" max="65535" :placeholder="t('ev.filter.srcPort')" class="w-full" />
+        <InputText v-model="filters.dst_port" type="number" min="0" max="65535" :placeholder="t('ev.filter.dstPort')" class="w-full" />
+        <InputText v-model="filters.action" :placeholder="t('ev.filter.action')" class="w-full" />
+        <InputText v-model="filters.policy_id" type="number" min="0" :placeholder="t('ev.filter.policy')" class="w-full" />
+      </div>
+      <div class="flex w-full flex-wrap items-center gap-2 border-t border-(--app-border-soft) pt-3">
+        <Select v-model="selectedSavedSearch" :options="savedSearchOptions" option-label="label" option-value="value" :placeholder="t('ev.savedSelect')" class="min-w-48 flex-1" @change="applySavedSearch" />
+        <InputText v-model="saveName" :placeholder="t('ev.saveName')" maxlength="80" class="min-w-40 flex-1" />
+        <Button :label="t('ev.save')" icon="pi pi-bookmark" size="small" severity="secondary" variant="outlined" :disabled="!saveName.trim()" @click="saveSearch" />
+        <Button v-if="selectedSavedSearch" icon="pi pi-trash" size="small" severity="danger" variant="text" :aria-label="t('ev.deleteSaved')" @click="deleteSavedSearch" />
+      </div>
     </section>
 
     <div class="flex min-h-6 flex-wrap items-center justify-between gap-3 text-sm text-(--app-muted)">
