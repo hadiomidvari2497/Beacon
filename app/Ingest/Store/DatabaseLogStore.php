@@ -1,11 +1,11 @@
 <?php
 
-namespace App\\Ingest\\Store;
+namespace App\Ingest\Store;
 
-use App\\Models\\LogEvent;
+use App\Models\LogEvent;
 use DateTimeInterface;
-use Illuminate\\Contracts\\Pagination\\CursorPaginator;
-use Illuminate\\Support\\Facades\\DB;
+use Illuminate\Contracts\Pagination\CursorPaginator;
+use Illuminate\Support\Facades\DB;
 
 final class DatabaseLogStore implements LogStore
 {
