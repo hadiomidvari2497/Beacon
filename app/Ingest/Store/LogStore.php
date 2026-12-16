@@ -1,9 +1,9 @@
 <?php
 
-namespace App\\Ingest\\Store;
+namespace App\Ingest\Store;
 
 use DateTimeInterface;
-use Illuminate\\Contracts\\Pagination\\CursorPaginator;
+use Illuminate\Contracts\Pagination\CursorPaginator;
 
 /**
  * Storage for normalized log events. MySQL is the interim implementation;
