@@ -116,6 +116,7 @@ class EventController
         foreach (preg_split('/\s+AND\s+/i', trim($expression)) ?: [] as $term) {
             if (preg_match('/^([a-z_]+):(.+)$/i', trim($term), $match) === 1 && isset($keys[strtolower($match[1])])) {
                 $filters[$keys[strtolower($match[1])]] = trim($match[2], " \"'");
+                $hasFieldFilter = true;
             } else {
                 $text[] = trim($term);
             }
