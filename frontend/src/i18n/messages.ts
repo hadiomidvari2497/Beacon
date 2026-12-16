@@ -196,7 +196,7 @@ const fa = {
 
   'ev.title': 'Log Explorer',
   'ev.subtitle': 'جست‌وجو و بررسی رویدادهای دریافت‌شده',
-  'ev.search': 'جست‌وجو در متن پیام',
+  'ev.search': 'جست‌وجو؛ نمونه: srcip:192.168.7.50 AND action:deny',
   'ev.filter.srcIp': 'IP مبدأ',
   'ev.filter.dstIp': 'IP مقصد',
   'ev.filter.srcPort': 'پورت مبدأ',
@@ -723,7 +723,7 @@ const en: Record<MessageKey, string> = {
 
   'ev.title': 'Log Explorer',
   'ev.subtitle': 'Search and inspect received events',
-  'ev.search': 'Search message text',
+  'ev.search': 'Search text or fields, e.g. srcip:192.168.7.50 AND action:deny',
   'ev.filter.srcIp': 'Source IP',
   'ev.filter.dstIp': 'Destination IP',
   'ev.filter.srcPort': 'Source port',
