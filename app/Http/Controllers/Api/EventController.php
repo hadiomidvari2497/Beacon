@@ -1,13 +1,13 @@
 <?php
 
-namespace App\Http\Controllers\Api;
+namespace App\\Http\\Controllers\\Api;
 
-use App\Ingest\Store\LogStore;
-use App\Models\Device;
-use App\Models\LogEvent;
-use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
+use App\\Ingest\\Store\\LogStore;
+use App\\Models\\Device;
+use App\\Models\\LogEvent;
+use Illuminate\\Http\\JsonResponse;
+use Illuminate\\Http\\Request;
+use Illuminate\\Support\\Carbon;
 
 class EventController
 {
@@ -17,13 +17,19 @@ class EventController
             'device' => ['nullable', 'uuid', 'exists:devices,uuid'],
             'severity_max' => ['nullable', 'integer', 'between:0,7'],
             'from' => ['nullable', 'date'],
-            'to' => ['nullable', 'date'],
+            'to' => ['nullable', 'date', 'after_or_equal:from'],
             'q' => ['nullable', 'string', 'max:200'],
             'hostname' => ['nullable', 'string', 'max:255'],
             'source_ip' => ['nullable', 'ip'],
             'activity' => ['nullable', 'string', 'max:32'],
             'actor' => ['nullable', 'string', 'max:190'],
             'peer_ip' => ['nullable', 'ip'],
+            'src_ip' => ['nullable', 'ip'],
+            'dst_ip' => ['nullable', 'ip'],
+            'src_port' => ['nullable', 'integer', 'between:0,65535'],
+            'dst_port' => ['nullable', 'integer', 'between:0,65535'],
+            'action' => ['nullable', 'string', 'max:32'],
+            'policy_id' => ['nullable', 'integer', 'min:0'],
             'per_page' => ['nullable', 'integer', 'between:1,200'],
         ]);
 
@@ -40,6 +46,12 @@ class EventController
             'activity' => $data['activity'] ?? null,
             'actor' => $data['actor'] ?? null,
             'peer_ip' => $data['peer_ip'] ?? null,
+            'src_ip' => $data['src_ip'] ?? null,
+            'dst_ip' => $data['dst_ip'] ?? null,
+            'src_port' => isset($data['src_port']) ? (int) $data['src_port'] : null,
+            'dst_port' => isset($data['dst_port']) ? (int) $data['dst_port'] : null,
+            'action' => $data['action'] ?? null,
+            'policy_id' => isset($data['policy_id']) ? (int) $data['policy_id'] : null,
         ];
 
         $page = $store->search($filters, (int) ($data['per_page'] ?? 50));
