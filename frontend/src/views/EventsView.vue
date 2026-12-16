@@ -118,16 +118,17 @@ async function loadSavedSearches() {
 }
 
 function currentSearchFilters(): Record<string, string | number> {
-  const result: Record<string, string | number> = {
-    q: filters.q, severity_max: filters.severity, device: filters.device,
-    activity: filters.activity, range: filters.range,
-    src_ip: filters.src_ip, dst_ip: filters.dst_ip,
-    src_port: filters.src_port, dst_port: filters.dst_port,
-    action: filters.action, policy_id: filters.policy_id,
-  }
+  const result: Record<string, string | number> = { range: filters.range }
+  if (filters.q.trim()) result.q = filters.q.trim()
+  if (filters.severity !== -1) result.severity_max = filters.severity
+  if (filters.device !== 'all') result.device = filters.device
+  if (filters.activity !== 'all') result.activity = filters.activity
   if (filters.range === 'custom') {
     if (toIso(filters.from)) result.from = toIso(filters.from)!
     if (toIso(filters.to)) result.to = toIso(filters.to)!
+  }
+  for (const key of ['src_ip', 'dst_ip', 'src_port', 'dst_port', 'action', 'policy_id'] as const) {
+    if (filters[key].trim()) result[key] = filters[key].trim()
   }
   return result
 }
