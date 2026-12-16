@@ -19,6 +19,11 @@ import type { MessageKey } from '@/i18n/messages'
 import { severityKey, type DeviceRow, type EventRow } from '@/types'
 
 type Range = '15m' | '1h' | '24h' | '7d' | 'all' | 'custom'
+interface SavedSearch {
+  id: number
+  name: string
+  filters: Record<string, string | number>
+}
 interface EventPage {
   data: EventRow[]
   meta: { per_page: number; next_cursor: string | null }
@@ -34,7 +39,7 @@ const toast = useToast()
 /** -1 and 'all' mean "no filter": PrimeVue Select only shows a label for a real option value. */
 const ACTIVITIES = ['logon_failed', 'logon_ok', 'logoff', 'link_down', 'link_up', 'config_change', 'neighbor_change', 'acl_denied', 'fw_drop', 'fw_log', 'sip_auth_failed', 'sip_registered', 'sip_unreachable', 'radius_reject', 'radius_accept'] as const
 
-const filters = reactive<{ q: string; severity: number; device: string; activity: string; range: Range; from: string; to: string }>({
+const filters = reactive<{ q: string; severity: number; device: string; activity: string; range: Range; from: string; to: string; src_ip: string; dst_ip: string; src_port: string; dst_port: string; action: string; policy_id: string }>({
   q: '',
   activity: 'all',
   from: '',
@@ -42,6 +47,7 @@ const filters = reactive<{ q: string; severity: number; device: string; activity
   severity: -1,
   device: 'all',
   range: '24h',
+  src_ip: '', dst_ip: '', src_port: '', dst_port: '', action: '', policy_id: '',
 })
 const live = ref(false)
 const rows = ref<EventRow[]>([])
@@ -50,6 +56,10 @@ const loading = ref(true)
 const loadingMore = ref(false)
 const error = ref('')
 const devices = ref<DeviceRow[]>([])
+const savedSearches = ref<SavedSearch[]>([])
+const selectedSavedSearch = ref('')
+const saveName = ref('')
+const savedSearchOptions = computed(() => savedSearches.value.map((item) => ({ label: item.name, value: String(item.id) })))
 
 const canListDevices = hasRole('admin', 'operator')
 
@@ -69,7 +79,7 @@ const rangeOptions = computed(() =>
   (['15m', '1h', '24h', '7d', 'all', 'custom'] as Range[]).map((value) => ({ label: t(`ev.range.${value}` as MessageKey), value })),
 )
 
-const filtersActive = computed(() => filters.q !== '' || filters.severity !== -1 || filters.device !== 'all' || filters.activity !== 'all' || filters.range !== '24h')
+const filtersActive = computed(() => filters.q !== '' || filters.severity !== -1 || filters.device !== 'all' || filters.activity !== 'all' || filters.range !== '24h' || [filters.src_ip, filters.dst_ip, filters.src_port, filters.dst_port, filters.action, filters.policy_id].some(Boolean))
 
 function toIso(local: string): string | null {
   const d = new Date(local)
@@ -83,6 +93,9 @@ function query(after?: string | null): string {
   if (filters.severity !== -1) params.set('severity_max', String(filters.severity))
   if (filters.device !== 'all') params.set('device', filters.device)
   if (filters.activity !== 'all') params.set('activity', filters.activity)
+  for (const key of ['src_ip', 'dst_ip', 'src_port', 'dst_port', 'action', 'policy_id'] as const) {
+    if (filters[key].trim()) params.set(key, filters[key].trim())
+  }
   if (filters.range === 'custom') {
     const from = toIso(filters.from)
     const to = toIso(filters.to)
@@ -93,6 +106,79 @@ function query(after?: string | null): string {
   }
   if (after) params.set('cursor', after)
   return params.toString()
+}
+
+async function loadSavedSearches() {
+  try {
+    const response = await apiRequest<{ data: SavedSearch[] }>('/api/saved-searches')
+    savedSearches.value = response.data
+  } catch {
+    /* Saved searches are optional; event search remains available. */
+  }
+}
+
+function currentSearchFilters(): Record<string, string | number> {
+  const result: Record<string, string | number> = { range: filters.range }
+  if (filters.q.trim()) result.q = filters.q.trim()
+  if (filters.severity !== -1) result.severity_max = filters.severity
+  if (filters.device !== 'all') result.device = filters.device
+  if (filters.activity !== 'all') result.activity = filters.activity
+  if (filters.range === 'custom') {
+    if (toIso(filters.from)) result.from = toIso(filters.from)!
+    if (toIso(filters.to)) result.to = toIso(filters.to)!
+  }
+  for (const key of ['src_ip', 'dst_ip', 'src_port', 'dst_port', 'action', 'policy_id'] as const) {
+    if (filters[key].trim()) result[key] = filters[key].trim()
+  }
+  return result
+}
+
+async function saveSearch() {
+  const name = saveName.value.trim()
+  if (!name) return
+  try {
+    const response = await apiRequest<{ data: SavedSearch }>('/api/saved-searches', {
+      method: 'POST', body: JSON.stringify({ name, filters: currentSearchFilters() }),
+    })
+    savedSearches.value = [...savedSearches.value.filter((item) => item.id !== response.data.id), response.data]
+      .sort((a, b) => a.name.localeCompare(b.name))
+    selectedSavedSearch.value = String(response.data.id)
+    saveName.value = ''
+    toast.add({ severity: 'success', summary: t('common.save'), detail: t('ev.saved'), life: 3000 })
+  } catch {
+    toast.add({ severity: 'error', summary: t('common.error'), detail: t('ev.saveError'), life: 5000 })
+  }
+}
+
+function applySavedSearch() {
+  const saved = savedSearches.value.find((item) => String(item.id) === selectedSavedSearch.value)
+  if (!saved) return
+  const value = saved.filters
+  Object.assign(filters, {
+    q: String(value.q ?? ''),
+    severity: Number(value.severity_max ?? -1),
+    device: String(value.device ?? 'all'),
+    activity: String(value.activity ?? 'all'),
+    range: (value.range ?? '24h') as Range,
+    from: value.from ? new Date(String(value.from)).toISOString().slice(0, 16) : '',
+    to: value.to ? new Date(String(value.to)).toISOString().slice(0, 16) : '',
+    src_ip: String(value.src_ip ?? ''), dst_ip: String(value.dst_ip ?? ''),
+    src_port: String(value.src_port ?? ''), dst_port: String(value.dst_port ?? ''),
+    action: String(value.action ?? ''), policy_id: String(value.policy_id ?? ''),
+  })
+}
+
+async function deleteSavedSearch() {
+  const id = Number(selectedSavedSearch.value)
+  if (!id) return
+  try {
+    await apiRequest<void>(`/api/saved-searches/${id}`, { method: 'DELETE' })
+    savedSearches.value = savedSearches.value.filter((item) => item.id !== id)
+    selectedSavedSearch.value = ''
+    toast.add({ severity: 'success', summary: t('common.delete'), detail: t('ev.deleted'), life: 3000 })
+  } catch {
+    toast.add({ severity: 'error', summary: t('common.error'), detail: t('ev.saveError'), life: 5000 })
+  }
 }
 
 let generation = 0
@@ -157,7 +243,7 @@ watch(live, (on) => {
 
 let debounce: ReturnType<typeof setTimeout> | undefined
 watch(
-  () => [filters.q, filters.severity, filters.device, filters.activity, filters.range, filters.from, filters.to],
+  () => [filters.q, filters.severity, filters.device, filters.activity, filters.range, filters.from, filters.to, filters.src_ip, filters.dst_ip, filters.src_port, filters.dst_port, filters.action, filters.policy_id],
   () => {
     clearTimeout(debounce)
     debounce = setTimeout(reload, 350)
@@ -165,11 +251,12 @@ watch(
 )
 
 function clearFilters() {
-  Object.assign(filters, { q: '', severity: -1, device: 'all', activity: 'all', range: '24h', from: '', to: '' })
+  Object.assign(filters, { q: '', severity: -1, device: 'all', activity: 'all', range: '24h', from: '', to: '', src_ip: '', dst_ip: '', src_port: '', dst_port: '', action: '', policy_id: '' })
 }
 
 onMounted(() => {
   void reload()
+  void loadSavedSearches()
   if (canListDevices) fetchAllDevices().then((list) => (devices.value = list)).catch(() => undefined)
 })
 onBeforeUnmount(() => {
@@ -266,6 +353,20 @@ const fields = computed(() => {
         {{ t('ev.live') }}
       </label>
       <Button icon="pi pi-refresh" :aria-label="t('common.refresh')" severity="secondary" variant="outlined" :loading="loading" @click="reload" />
+      <div class="grid w-full grid-cols-2 gap-2 border-t border-(--app-border-soft) pt-3 sm:grid-cols-3 lg:grid-cols-6">
+        <InputText v-model="filters.src_ip" :placeholder="t('ev.filter.srcIp')" class="w-full" />
+        <InputText v-model="filters.dst_ip" :placeholder="t('ev.filter.dstIp')" class="w-full" />
+        <InputText v-model="filters.src_port" type="number" min="0" max="65535" :placeholder="t('ev.filter.srcPort')" class="w-full" />
+        <InputText v-model="filters.dst_port" type="number" min="0" max="65535" :placeholder="t('ev.filter.dstPort')" class="w-full" />
+        <InputText v-model="filters.action" :placeholder="t('ev.filter.action')" class="w-full" />
+        <InputText v-model="filters.policy_id" type="number" min="0" :placeholder="t('ev.filter.policy')" class="w-full" />
+      </div>
+      <div class="flex w-full flex-wrap items-center gap-2 border-t border-(--app-border-soft) pt-3">
+        <Select v-model="selectedSavedSearch" :options="savedSearchOptions" option-label="label" option-value="value" :placeholder="t('ev.savedSelect')" class="min-w-48 flex-1" @change="applySavedSearch" />
+        <InputText v-model="saveName" :placeholder="t('ev.saveName')" maxlength="80" class="min-w-40 flex-1" />
+        <Button :label="t('ev.save')" icon="pi pi-bookmark" size="small" severity="secondary" variant="outlined" :disabled="!saveName.trim()" @click="saveSearch" />
+        <Button v-if="selectedSavedSearch" icon="pi pi-trash" size="small" severity="danger" variant="text" :aria-label="t('ev.deleteSaved')" @click="deleteSavedSearch" />
+      </div>
     </section>
 
     <div class="flex min-h-6 flex-wrap items-center justify-between gap-3 text-sm text-(--app-muted)">

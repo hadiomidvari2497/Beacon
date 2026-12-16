@@ -8,6 +8,7 @@ use App\Models\LogEvent;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Validator;
 
 class EventController
 {
@@ -24,8 +25,36 @@ class EventController
             'activity' => ['nullable', 'string', 'max:32'],
             'actor' => ['nullable', 'string', 'max:190'],
             'peer_ip' => ['nullable', 'ip'],
+            'src_ip' => ['nullable', 'ip'],
+            'dst_ip' => ['nullable', 'ip'],
+            'src_port' => ['nullable', 'integer', 'between:0,65535'],
+            'dst_port' => ['nullable', 'integer', 'between:0,65535'],
+            'action' => ['nullable', 'string', 'max:32'],
+            'policy_id' => ['nullable', 'integer', 'min:0'],
             'per_page' => ['nullable', 'integer', 'between:1,200'],
         ]);
+
+        $expression = $this->parseExpression($data['q'] ?? '');
+        if ($expression !== []) {
+            $expression = Validator::make($expression, [
+                'q' => ['nullable', 'string', 'max:200'],
+                'src_ip' => ['nullable', 'ip'],
+                'dst_ip' => ['nullable', 'ip'],
+                'src_port' => ['nullable', 'integer', 'between:0,65535'],
+                'dst_port' => ['nullable', 'integer', 'between:0,65535'],
+                'action' => ['nullable', 'string', 'max:32'],
+                'policy_id' => ['nullable', 'integer', 'min:0'],
+                'activity' => ['nullable', 'string', 'max:32'],
+                'severity_max' => ['nullable', 'integer', 'between:0,7'],
+            ])->validate();
+            $data['q'] = $expression['q'] ?? null;
+            unset($expression['q']);
+            foreach ($expression as $key => $value) {
+                if (! isset($data[$key]) || $data[$key] === '') {
+                    $data[$key] = $value;
+                }
+            }
+        }
 
         $filters = [
             'device_id' => isset($data['device'])
@@ -40,6 +69,12 @@ class EventController
             'activity' => $data['activity'] ?? null,
             'actor' => $data['actor'] ?? null,
             'peer_ip' => $data['peer_ip'] ?? null,
+            'src_ip' => $data['src_ip'] ?? null,
+            'dst_ip' => $data['dst_ip'] ?? null,
+            'src_port' => isset($data['src_port']) ? (int) $data['src_port'] : null,
+            'dst_port' => isset($data['dst_port']) ? (int) $data['dst_port'] : null,
+            'action' => $data['action'] ?? null,
+            'policy_id' => isset($data['policy_id']) ? (int) $data['policy_id'] : null,
         ];
 
         $page = $store->search($filters, (int) ($data['per_page'] ?? 50));
@@ -52,6 +87,50 @@ class EventController
                 'prev_cursor' => $page->previousCursor()?->encode(),
             ],
         ]);
+    }
+
+    /**
+     * Supports AND expressions such as srcip:10.0.0.5 AND dstport:443 AND action:deny.
+     *
+     * @return array<string, string>
+     */
+    private function parseExpression(string $expression): array
+    {
+        if (trim($expression) === '') {
+            return [];
+        }
+
+        $keys = [
+            'srcip' => 'src_ip', 'src_ip' => 'src_ip',
+            'dstip' => 'dst_ip', 'dst_ip' => 'dst_ip',
+            'srcport' => 'src_port', 'src_port' => 'src_port',
+            'dstport' => 'dst_port', 'dst_port' => 'dst_port',
+            'policyid' => 'policy_id', 'policy_id' => 'policy_id',
+            'action' => 'action', 'activity' => 'activity',
+            'severity' => 'severity_max',
+        ];
+        $filters = [];
+        $text = [];
+        $hasFieldFilter = false;
+
+        foreach (preg_split('/\s+AND\s+/i', trim($expression)) ?: [] as $term) {
+            if (preg_match('/^([a-z_]+):(.+)$/i', trim($term), $match) === 1 && isset($keys[strtolower($match[1])])) {
+                $filters[$keys[strtolower($match[1])]] = trim($match[2], " \"'");
+                $hasFieldFilter = true;
+            } else {
+                $text[] = trim($term);
+            }
+        }
+
+        if (! $hasFieldFilter) {
+            return ['q' => $expression];
+        }
+
+        if ($text !== []) {
+            $filters['q'] = implode(' ', $text);
+        }
+
+        return $filters;
     }
 
     public function show(LogEvent $event): JsonResponse
