@@ -111,6 +111,7 @@ class EventController
         ];
         $filters = [];
         $text = [];
+        $hasFieldFilter = false;
 
         foreach (preg_split('/\s+AND\s+/i', trim($expression)) ?: [] as $term) {
             if (preg_match('/^([a-z_]+):(.+)$/i', trim($term), $match) === 1 && isset($keys[strtolower($match[1])])) {
@@ -118,6 +119,10 @@ class EventController
             } else {
                 $text[] = trim($term);
             }
+        }
+
+        if (! $hasFieldFilter) {
+            return ['q' => $expression];
         }
 
         if ($text !== []) {
