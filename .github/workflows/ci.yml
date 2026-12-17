@@ -114,17 +114,7 @@ jobs:
       - name: Composer security audit
         run: composer audit --no-interaction
       - name: Laravel Pint
-        run: vendor/bin/pint
-      - name: Export Pint formatting patch
-        if: always()
-        run: git diff --binary > /tmp/pint.patch
-      - name: Upload Pint formatting patch
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: pint-format-patch
-          path: /tmp/pint.patch
-          retention-days: 1
+        run: vendor/bin/pint --test
       - name: Verify Beacon user provisioning command
         run: php artisan list --raw | grep -q '^beacon:user-create'
 
