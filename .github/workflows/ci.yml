@@ -210,7 +210,7 @@ jobs:
           sleep 3
           printf '<189>124: *Dec  7 10:00:00.123: %%LINK-3-UPDOWN: Interface Gi0/1, changed state to down' > /dev/udp/127.0.0.1/5514
           exec 3<>/dev/tcp/127.0.0.1/5515
-          printf '<38>Dec  7 10:00:01 web-01 sshd[812]: Failed password for root\\n' >&3
+          printf '<38>Dec  7 10:00:01 web-01 sshd[812]: Failed password for root\n' >&3
           exec 3>&-
           sleep 2
           kill -TERM "$receiver"
