@@ -7,6 +7,7 @@ use PHPUnit\Framework\TestCase;
 
 class LogParsersTest extends TestCase
 {
+
     private function parse(string $message): ?array
     {
         $parsed = LogEnricher::default()->enrich($message);
