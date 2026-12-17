@@ -7,7 +7,6 @@ use PHPUnit\Framework\TestCase;
 
 class LogParsersTest extends TestCase
 {
-
     private function parse(string $message): ?array
     {
         $parsed = LogEnricher::default()->enrich($message);
@@ -189,5 +188,4 @@ class LogParsersTest extends TestCase
         $this->assertSame(8400, $parsed->context['rcvdbyte']);
         $this->assertSame(98765, $parsed->context['sessionid']);
     }
-
 }
