@@ -20,6 +20,7 @@ use Tests\TestCase;
 
 class SyslogProcessorTest extends TestCase
 {
+
     use RefreshDatabase;
 
     private function device(string $ip = '10.10.0.1', ?string $disabledAt = null): Device
