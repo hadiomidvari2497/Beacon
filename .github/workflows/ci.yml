@@ -114,7 +114,7 @@ jobs:
       - name: Composer security audit
         run: composer audit --no-interaction
       - name: Laravel Pint
-        run: vendor/bin/pint --test
+        run: vendor/bin/pint --test --format=checkstyle
       - name: Verify Beacon user provisioning command
         run: php artisan list --raw | grep -q '^beacon:user-create'
 
