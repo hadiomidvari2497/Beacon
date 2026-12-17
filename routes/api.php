@@ -14,8 +14,8 @@ use App\Http\Controllers\Api\NetworkAnalyticsController;
 use App\Http\Controllers\Api\NotificationChannelController;
 use App\Http\Controllers\Api\PublicAgentDownloadController;
 use App\Http\Controllers\Api\RemoteAgentInstallationController;
-use App\Http\Controllers\Api\SourceController;
 use App\Http\Controllers\Api\SavedSearchController;
+use App\Http\Controllers\Api\SourceController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', HealthController::class)->name('api.health');

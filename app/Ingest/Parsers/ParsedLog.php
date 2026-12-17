@@ -8,7 +8,7 @@ namespace App\Ingest\Parsers;
 final readonly class ParsedLog
 {
     /**
-     * @param array<string, int|string> $context
+     * @param  array<string, int|string>  $context
      */
     public function __construct(
         public string $activity,

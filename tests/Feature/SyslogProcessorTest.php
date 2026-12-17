@@ -248,5 +248,4 @@ class SyslogProcessorTest extends TestCase
             'sessionid' => 98765,
         ], $event->vendor_data);
     }
-
 }
