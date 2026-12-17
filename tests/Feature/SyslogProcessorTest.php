@@ -20,7 +20,6 @@ use Tests\TestCase;
 
 class SyslogProcessorTest extends TestCase
 {
-
     use RefreshDatabase;
 
     private function device(string $ip = '10.10.0.1', ?string $disabledAt = null): Device
@@ -249,5 +248,4 @@ class SyslogProcessorTest extends TestCase
             'sessionid' => 98765,
         ], $event->vendor_data);
     }
-
 }
