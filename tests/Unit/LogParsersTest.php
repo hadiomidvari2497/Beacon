@@ -153,7 +153,6 @@ class LogParsersTest extends TestCase
         ], $parsed->context);
     }
 
-
     public function test_fortigate_login_events_keep_client_ip_and_preserve_traffic_context(): void
     {
         $failedAdmin = 'date=2026-12-14 type="event" subtype="system" logdesc="Admin login failed" user="admin" ui="https(203.0.113.9)" action="login" status="failed" msg="Administrator login failed from https(203.0.113.9)"';
