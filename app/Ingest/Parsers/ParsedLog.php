@@ -8,7 +8,7 @@ namespace App\Ingest\Parsers;
 final readonly class ParsedLog
 {
     /**
-     * @param array<string, int|string> $context
+     * @param  array<string, int|string>  $context
      */
     public function __construct(
         public string $activity,
@@ -16,6 +16,5 @@ final readonly class ParsedLog
         public ?string $peerIp = null,
         public ?int $port = null,
         public array $context = [],
-    ) {
-    }
+    ) {}
 }
