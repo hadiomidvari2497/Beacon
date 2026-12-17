@@ -80,7 +80,7 @@ final class FortiGateParser implements LogParser
     /**
      * Preserve common traffic fields in a typed, bounded structure; raw log text remains unchanged.
      *
-     * @param array<string, string> $fields
+     * @param  array<string, string>  $fields
      * @return array<string, int|string>
      */
     private function trafficContext(array $fields): array
@@ -109,7 +109,7 @@ final class FortiGateParser implements LogParser
     }
 
     /**
-     * @param array<string, string> $fields
+     * @param  array<string, string>  $fields
      */
     private function failedLogin(array $fields, string $description): bool
     {
@@ -124,7 +124,7 @@ final class FortiGateParser implements LogParser
     /**
      * Admin events may contain the client address only in ui="https(ip)" or msg.
      *
-     * @param array<string, string> $fields
+     * @param  array<string, string>  $fields
      */
     private function adminAddress(array $fields): ?string
     {
