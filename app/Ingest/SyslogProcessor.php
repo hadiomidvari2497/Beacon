@@ -87,7 +87,7 @@ final class SyslogProcessor
                 'peer_ip' => $parsed?->peerIp,
                 'port' => $parsed?->port,
                 'actor' => $parsed?->actor,
-                'vendor_data' => $parsed?->context === [] ? null : json_encode($parsed->context, JSON_THROW_ON_ERROR),
+                'vendor_data' => ($parsed?->context ?? []) === [] ? null : json_encode($parsed->context, JSON_THROW_ON_ERROR),
             ];
 
             if ($match !== null) {
