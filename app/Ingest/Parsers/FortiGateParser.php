@@ -181,7 +181,7 @@ final class FortiGateParser implements LogParser
 
     private function port(?string $value): ?int
     {
-        if ($value === null || ! ctype_digit($value)) {
+        if ($value === null || ctype_digit($value) === false) {
             return null;
         }
 
