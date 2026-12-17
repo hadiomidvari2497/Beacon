@@ -16,5 +16,6 @@ final readonly class ParsedLog
         public ?string $peerIp = null,
         public ?int $port = null,
         public array $context = [],
-    ) {}
+    ) {
+    }
 }
