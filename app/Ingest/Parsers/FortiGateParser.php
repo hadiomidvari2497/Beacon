@@ -87,7 +87,7 @@ final class FortiGateParser implements LogParser
     {
         $context = [];
         foreach (self::TRAFFIC_FIELDS as $key) {
-            if (!isset($fields[$key]) || $fields[$key] === '') {
+            if (! isset($fields[$key]) || $fields[$key] === '') {
                 continue;
             }
 
