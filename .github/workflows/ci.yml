@@ -106,7 +106,7 @@ jobs:
           php-version: "8.3"
           tools: composer:v2
           coverage: none
-          extensions: mbstring, pdo_mysql, pdo_sqlite, sqlite3, bcmath, ctype, fileinfo, openssl, tokenizer, xml, curl, intl, zip
+          extensions: mongodb, mbstring, pdo_mysql, pdo_sqlite, sqlite3, bcmath, ctype, fileinfo, openssl, tokenizer, xml, curl, intl, zip
       - name: Validate composer.json
         run: composer validate --strict --no-check-publish
       - name: Install dependencies
@@ -130,7 +130,7 @@ jobs:
           php-version: "8.3"
           tools: composer:v2
           coverage: none
-          extensions: mbstring, pdo_mysql, pdo_sqlite, sqlite3, bcmath, ctype, fileinfo, openssl, tokenizer, xml, curl, intl, zip
+          extensions: mongodb, mbstring, pdo_mysql, pdo_sqlite, sqlite3, bcmath, ctype, fileinfo, openssl, tokenizer, xml, curl, intl, zip
       - name: Install dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
       - name: Run tests
@@ -193,7 +193,7 @@ jobs:
           php-version: "8.3"
           tools: composer:v2
           coverage: none
-          extensions: mbstring, pdo_mysql, bcmath, ctype, fileinfo, openssl, tokenizer, xml, curl, intl, zip
+          extensions: mongodb, mbstring, pdo_mysql, bcmath, ctype, fileinfo, openssl, tokenizer, xml, curl, intl, zip
       - name: Install dependencies
         run: composer install --no-dev --no-interaction --prefer-dist --no-progress
       - name: Migrate and seed
