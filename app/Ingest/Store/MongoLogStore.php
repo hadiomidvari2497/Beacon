@@ -1,11 +1,11 @@
 <?php
 
-namespace App\\Ingest\\Store;
+namespace App\Ingest\Store;
 
-use App\\Models\\MongoLogEvent;
+use App\Models\MongoLogEvent;
 use DateTimeInterface;
-use Illuminate\\Contracts\\Pagination\\CursorPaginator;
-use MongoDB\\BSON\\Regex;
+use Illuminate\Contracts\Pagination\CursorPaginator;
+use MongoDB\BSON\Regex;
 
 final class MongoLogStore implements LogStore
 {
