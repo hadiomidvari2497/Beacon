@@ -1,10 +1,9 @@
 <?php
 
-namespace App\\Models;
+namespace App\Models;
 
-use App\\Logs\\LogExplainer;
-use Illuminate\\Support\\Facades\\Date;
-use MongoDB\\Laravel\\Eloquent\\Model as MongoModel;
+use App\Logs\LogExplainer;
+use MongoDB\Laravel\Eloquent\Model as MongoModel;
 
 class MongoLogEvent extends MongoModel
 {
