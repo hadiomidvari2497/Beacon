@@ -82,7 +82,7 @@ final class MongoLogStore implements LogStore
 
     public function thresholdGroups(array $conditions, DateTimeInterface $since, ?string $groupBy, int $threshold): array
     {
-        $match = ['received_at' => ['$gte' => new UTCDateTime($since->getTimestamp() * 1000)]];
+        $match = ['received_at' => ['$gte' => new UTCDateTime($since->getTimestamp() * 1000 + (int) $since->format('v'))]];
 
         foreach (['activity', 'hostname'] as $field) {
             if (! empty($conditions[$field])) {
@@ -99,33 +99,11 @@ final class MongoLogStore implements LogStore
             $match['message'] = new Regex(preg_quote((string) $conditions['q']), 'i');
         }
 
-        $groupKey = $groupBy === null ? null : '
-    {
-        $deleted = 0;
-
-        do {
-            $ids = MongoLogEvent::query()
-                ->where('received_at', '<', $before)
-                ->orderBy('_id')
-                ->limit($chunkSize)
-                ->pluck('_id')
-                ->all();
-
-            $count = count($ids);
-            if ($count > 0) {
-                $deleted += MongoLogEvent::query()->whereIn('_id', $ids)->delete();
-            }
-        } while ($count === $chunkSize);
-
-        return $deleted;
-    }
-}
-.$groupBy;
         $pipeline = [
             ['$match' => $match],
             ['$sort' => ['received_at' => -1, '_id' => -1]],
             ['$group' => [
-                '_id' => $groupKey,
+                '_id' => $groupBy === null ? null : '$'.$groupBy,
                 'total' => ['$sum' => 1],
                 'last_id' => ['$first' => '$_id'],
             ]],
@@ -153,7 +131,7 @@ final class MongoLogStore implements LogStore
         $activities = ['rdp_auth', 'rdp_session', 'rdp_logon', 'rdp_failed', 'rdp_reconnect', 'rdp_disconnect', 'rdp_logoff', 'ssh_logon', 'ssh_failed', 'ssh_logoff', 'ssh_lockout', 'logon_failed', 'sudo_failed', 'su_failed', 'net_in', 'net_out'];
         $rows = MongoLogEvent::raw(fn ($collection) => $collection->aggregate([
             ['$match' => [
-                'received_at' => ['$gte' => new UTCDateTime($since->getTimestamp() * 1000)],
+                'received_at' => ['$gte' => new UTCDateTime($since->getTimestamp() * 1000 + (int) $since->format('v'))],
                 'activity' => ['$in' => $activities],
             ]],
             ['$group' => [
@@ -187,7 +165,7 @@ final class MongoLogStore implements LogStore
 
     public function networkSummary(DateTimeInterface $since): array
     {
-        $filter = ['received_at' => ['$gte' => new UTCDateTime($since->getTimestamp() * 1000)]];
+        $filter = ['received_at' => ['$gte' => new UTCDateTime($since->getTimestamp() * 1000 + (int) $since->format('v'))]];
         $activityFilter = $filter + ['activity' => ['$ne' => null]];
         $collection = MongoLogEvent::raw(fn ($collection) => $collection);
 
