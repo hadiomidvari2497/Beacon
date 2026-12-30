@@ -22,6 +22,7 @@ class HealthController
     {
         $checks = [
             'mysql' => $this->checkMySql(),
+            'mongodb' => $this->checkMongoDb(),
             'redis' => $this->checkRedis(),
         ];
 
@@ -38,6 +39,20 @@ class HealthController
     {
         try {
             DB::select('SELECT 1');
+
+            return true;
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    private function checkMongoDb(): bool
+    {
+        try {
+            DB::connection('mongodb')
+                ->getMongoClient()
+                ->selectDatabase(config('database.connections.mongodb.database'))
+                ->command(['ping' => 1]);
 
             return true;
         } catch (Throwable) {
