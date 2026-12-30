@@ -13,8 +13,10 @@ cd "$APP_DIR"
 log "Pulling latest code"
 git pull --ff-only
 
-log "Ensuring ICMP monitoring dependency"
-apt-get install -y iputils-ping
+log "Ensuring runtime dependencies"
+apt-get install -y iputils-ping "php${PHP_VERSION}-mongodb"
+MONGODB_URI="$(env_get MONGODB_URI)"
+[ -n "$MONGODB_URI" ] || die "Set MONGODB_URI in .env to the authenticated private MongoDB endpoint before updating Beacon."
 
 log "Installing PHP dependencies"
 composer_install
