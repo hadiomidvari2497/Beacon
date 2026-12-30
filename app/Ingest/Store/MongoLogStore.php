@@ -148,6 +148,56 @@ final class MongoLogStore implements LogStore
         return $groups;
     }
 
+    public function networkActivityRows(DateTimeInterface $since): array
+    {
+        $activities = ['rdp_auth', 'rdp_session', 'rdp_logon', 'rdp_failed', 'rdp_reconnect', 'rdp_disconnect', 'rdp_logoff', 'ssh_logon', 'ssh_failed', 'ssh_logoff', 'ssh_lockout', 'logon_failed', 'sudo_failed', 'su_failed', 'net_in', 'net_out'];
+        $rows = MongoLogEvent::raw(fn ($collection) => $collection->aggregate([
+            ['$match' => [
+                'received_at' => ['$gte' => new UTCDateTime($since->getTimestamp() * 1000)],
+                'activity' => ['$in' => $activities],
+            ]],
+            ['$group' => [
+                '_id' => [
+                    'hostname' => '$hostname',
+                    'peer_ip' => '$peer_ip',
+                    'actor' => '$actor',
+                    'activity' => '$activity',
+                    'port' => '$port',
+                ],
+                'total' => ['$sum' => 1],
+                'last_at' => ['$max' => '$received_at'],
+            ]],
+        ]));
+
+        $result = [];
+        foreach ($rows as $row) {
+            $result[] = (object) [
+                'hostname' => $row->_id->hostname ?? null,
+                'peer_ip' => $row->_id->peer_ip ?? null,
+                'actor' => $row->_id->actor ?? null,
+                'activity' => $row->_id->activity ?? null,
+                'port' => $row->_id->port ?? null,
+                'total' => (int) $row->total,
+                'last_at' => $row->last_at ?? null,
+            ];
+        }
+
+        return $result;
+    }
+
+    public function networkSummary(DateTimeInterface $since): array
+    {
+        $filter = ['received_at' => ['$gte' => new UTCDateTime($since->getTimestamp() * 1000)]];
+        $activityFilter = $filter + ['activity' => ['$ne' => null]];
+        $collection = MongoLogEvent::raw(fn ($collection) => $collection);
+
+        return [
+            'hosts' => count($collection->distinct('hostname', $activityFilter)),
+            'total_events' => $collection->countDocuments($filter),
+            'activity_events' => $collection->countDocuments($activityFilter),
+        ];
+    }
+
     public function prune(DateTimeInterface $before, int $chunkSize = 10000): int
     {
         $deleted = 0;
