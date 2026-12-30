@@ -192,7 +192,7 @@ final class MongoLogStore implements LogStore
         $collection = MongoLogEvent::raw(fn ($collection) => $collection);
 
         return [
-            'hosts' => count($collection->distinct('hostname', $activityFilter)),
+            'hosts' => count(array_filter($collection->distinct('hostname', $activityFilter), fn ($host) => $host !== null && $host !== '')),
             'total_events' => $collection->countDocuments($filter),
             'activity_events' => $collection->countDocuments($activityFilter),
         ];
