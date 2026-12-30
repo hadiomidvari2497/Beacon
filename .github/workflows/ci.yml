@@ -254,7 +254,7 @@ jobs:
           <?php
           require 'vendor/autoload.php';
           $client = new MongoDB\Client('mongodb://127.0.0.1:27017');
-          $rows = $client->selectDatabase('beacon_logs')->selectCollection('log_events')
+          $rows = $client->selectDatabase('beacon_logs')->selectCollection('mongo_log_events')
               ->find([], ['sort' => ['received_at' => 1]])->toArray();
           $rows = array_map(fn ($row) => (array) $row, $rows);
           print_r(array_map(fn ($row) => [
