@@ -107,6 +107,28 @@ final class DatabaseLogStore implements LogStore
             : [];
     }
 
+    public function networkActivityRows(DateTimeInterface $since): array
+    {
+        return DB::table('log_events')
+            ->where('received_at', '>=', $since)
+            ->whereIn('activity', ['rdp_auth', 'rdp_session', 'rdp_logon', 'rdp_failed', 'rdp_reconnect', 'rdp_disconnect', 'rdp_logoff', 'ssh_logon', 'ssh_failed', 'ssh_logoff', 'ssh_lockout', 'logon_failed', 'sudo_failed', 'su_failed', 'net_in', 'net_out'])
+            ->selectRaw('hostname, peer_ip, actor, activity, port, COUNT(*) as total, MAX(received_at) as last_at')
+            ->groupBy('hostname', 'peer_ip', 'actor', 'activity', 'port')
+            ->get()
+            ->all();
+    }
+
+    public function networkSummary(DateTimeInterface $since): array
+    {
+        $base = DB::table('log_events')->where('received_at', '>=', $since);
+
+        return [
+            'hosts' => (clone $base)->whereNotNull('activity')->distinct()->count('hostname'),
+            'total_events' => (clone $base)->count(),
+            'activity_events' => (clone $base)->whereNotNull('activity')->count(),
+        ];
+    }
+
     public function prune(DateTimeInterface $before, int $chunkSize = 10000): int
     {
         $deleted = 0;
