@@ -27,8 +27,8 @@ class AppServiceProvider extends ServiceProvider
         ));
 
         $this->app->singleton(LogStore::class, fn ($app) => $app->environment('testing')
-            ? new DatabaseLogStore()
-            : new MongoLogStore());
+            ? new DatabaseLogStore
+            : new MongoLogStore);
 
         $this->app->singleton(SyslogParser::class, fn () => new SyslogParser(
             new DateTimeZone((string) config('beacon.syslog.timezone')),
