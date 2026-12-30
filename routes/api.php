@@ -46,7 +46,7 @@ Route::middleware('auth.api')->group(function (): void {
         Route::get('/alerts', [AlertController::class, 'index'])->name('api.alerts.index');
         Route::get('/analytics/network', NetworkAnalyticsController::class)->name('api.analytics.network');
         Route::get('/events/{event}', [EventController::class, 'show'])
-            ->whereNumber('event')
+            ->where('event', '[A-Fa-f0-9]{24}|[0-9]+')
             ->name('api.events.show');
     });
 
