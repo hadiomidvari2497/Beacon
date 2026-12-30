@@ -236,13 +236,13 @@ jobs:
           exec 3>&-
           queue_length=0
           for _ in {1..15}; do
-            queue_length="$(php -r 'require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap(); echo app(App\Ingest\Queue\\IngestQueue::class)->length();')"
+            queue_length="$(php -r 'require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap(); echo app(App\Ingest\Queue\IngestQueue::class)->length();')"
             if [ "$queue_length" -ge 2 ]; then break; fi
             sleep 1
           done
           if [ "$queue_length" -lt 2 ]; then
             cat /tmp/receiver.log
-            php -r 'require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap(); var_export(app(App\Ingest\Queue\\IngestQueue::class)->stats());' || true
+            php -r 'require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap(); var_export(app(App\Ingest\Queue\IngestQueue::class)->stats());' || true
             echo "Expected 2 queued syslog messages, found $queue_length."
             exit 1
           fi
