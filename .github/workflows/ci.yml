@@ -233,6 +233,7 @@ jobs:
           timeout 60 php artisan beacon:syslog-process --once
           php <<'PHP'
           <?php
+          require 'vendor/autoload.php';
           $client = new MongoDB\\Client('mongodb://127.0.0.1:27017');
           $rows = $client->selectDatabase('beacon_logs')->selectCollection('log_events')
               ->find([], ['sort' => ['received_at' => 1]])->toArray();
