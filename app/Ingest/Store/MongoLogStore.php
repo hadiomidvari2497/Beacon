@@ -6,8 +6,8 @@ use App\Models\MongoLogEvent;
 use DateTimeImmutable;
 use DateTimeInterface;
 use Illuminate\Contracts\Pagination\CursorPaginator;
-use MongoDB\BSON\UTCDateTime;
 use MongoDB\BSON\Regex;
+use MongoDB\BSON\UTCDateTime;
 
 final class MongoLogStore implements LogStore
 {
