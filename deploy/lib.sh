@@ -115,7 +115,7 @@ configure_redis_persistence() {
 # Install a current MongoDB PHP driver compatible with mongodb/laravel-mongodb.
 # Ubuntu 24.04's packaged extension is older than the supported Composer driver range,
 # so build the current PECL release against the selected PHP API.
-MONGODB_EXTENSION_CHANGED=0
+export MONGODB_EXTENSION_CHANGED=0
 install_mongodb_extension() {
     local current
     current="$(php -r 'echo phpversion("mongodb") ?: "";')"
