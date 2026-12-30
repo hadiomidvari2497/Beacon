@@ -36,22 +36,12 @@ final class DatabaseLogStore implements LogStore
             $query->where('received_at', '<=', $filters['to']);
         }
 
-        if (($filters['hostname'] ?? null) !== null) {
-            $query->where('hostname', $filters['hostname']);
-        }
-
-        if (($filters['source_ip'] ?? null) !== null) {
-            $query->where('source_ip', $filters['source_ip']);
-        }
-
-        foreach (['activity', 'actor', 'peer_ip'] as $column) {
+        foreach (['hostname', 'source_ip', 'activity', 'actor', 'peer_ip'] as $column) {
             if (($filters[$column] ?? null) !== null) {
                 $query->where($column, $filters[$column]);
             }
         }
 
-        // FortiGate fields are stored in vendor_data JSON. JSON path predicates
-        // keep filtering in SQL and work with the MySQL production database.
         foreach (['src_ip' => 'srcip', 'dst_ip' => 'dstip', 'src_port' => 'srcport', 'dst_port' => 'dstport', 'action' => 'action', 'policy_id' => 'policyid'] as $filter => $field) {
             if (($filters[$filter] ?? null) !== null && $filters[$filter] !== '') {
                 $value = in_array($filter, ['src_port', 'dst_port', 'policy_id'], true)
@@ -62,15 +52,20 @@ final class DatabaseLogStore implements LogStore
         }
 
         if (($filters['q'] ?? null) !== null && $filters['q'] !== '') {
-            // "!" is the escape character because it behaves the same on MySQL and SQLite.
             $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $filters['q']);
-            $query->whereRaw("message like ? escape '!' ", ['%'.$escaped.'%']);
+            $query->whereRaw("message like ? escape '!'", ['%'.$escaped.'%']);
         }
 
-        return $query
-            ->orderByDesc('received_at')
-            ->orderByDesc('id')
-            ->cursorPaginate($perPage);
+        return $query->orderByDesc('received_at')->orderByDesc('id')->cursorPaginate($perPage);
+    }
+
+    public function find(string $id): ?object
+    {
+        if (! ctype_digit($id)) {
+            return null;
+        }
+
+        return LogEvent::query()->with('device:id,uuid,name')->find((int) $id);
     }
 
     public function prune(DateTimeInterface $before, int $chunkSize = 10000): int
