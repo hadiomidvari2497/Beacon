@@ -80,6 +80,74 @@ final class MongoLogStore implements LogStore
         }
     }
 
+    public function thresholdGroups(array $conditions, DateTimeInterface $since, ?string $groupBy, int $threshold): array
+    {
+        $match = ['received_at' => ['$gte' => new UTCDateTime($since->getTimestamp() * 1000)]];
+
+        foreach (['activity', 'hostname'] as $field) {
+            if (! empty($conditions[$field])) {
+                $match[$field] = $conditions[$field];
+            }
+        }
+        if (isset($conditions['severity_max']) && $conditions['severity_max'] !== '') {
+            $match['severity'] = ['$lte' => (int) $conditions['severity_max']];
+        }
+        if (! empty($conditions['device_id'])) {
+            $match['device_id'] = (int) $conditions['device_id'];
+        }
+        if (! empty($conditions['q'])) {
+            $match['message'] = new Regex(preg_quote((string) $conditions['q']), 'i');
+        }
+
+        $groupKey = $groupBy === null ? null : '
+    {
+        $deleted = 0;
+
+        do {
+            $ids = MongoLogEvent::query()
+                ->where('received_at', '<', $before)
+                ->orderBy('_id')
+                ->limit($chunkSize)
+                ->pluck('_id')
+                ->all();
+
+            $count = count($ids);
+            if ($count > 0) {
+                $deleted += MongoLogEvent::query()->whereIn('_id', $ids)->delete();
+            }
+        } while ($count === $chunkSize);
+
+        return $deleted;
+    }
+}
+.$groupBy;
+        $pipeline = [
+            ['$match' => $match],
+            ['$sort' => ['received_at' => -1, '_id' => -1]],
+            ['$group' => [
+                '_id' => $groupKey,
+                'total' => ['$sum' => 1],
+                'last_id' => ['$first' => '$_id'],
+            ]],
+            ['$match' => ['total' => ['$gte' => $threshold]]],
+            ['$sort' => ['total' => -1]],
+            ['$limit' => 50],
+        ];
+
+        $rows = MongoLogEvent::raw(fn ($collection) => $collection->aggregate($pipeline));
+        $groups = [];
+
+        foreach ($rows as $row) {
+            $groups[] = (object) [
+                'gkey' => $row->_id,
+                'total' => (int) $row->total,
+                'last_id' => (string) $row->last_id,
+            ];
+        }
+
+        return $groups;
+    }
+
     public function prune(DateTimeInterface $before, int $chunkSize = 10000): int
     {
         $deleted = 0;
