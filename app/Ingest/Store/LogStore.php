@@ -25,5 +25,11 @@ interface LogStore
      */
     public function thresholdGroups(array $conditions, DateTimeInterface $since, ?string $groupBy, int $threshold): array;
 
+    /** @return list<object> */
+    public function networkActivityRows(DateTimeInterface $since): array;
+
+    /** @return array{hosts: int, total_events: int, activity_events: int} */
+    public function networkSummary(DateTimeInterface $since): array;
+
     public function prune(DateTimeInterface $before, int $chunkSize = 10000): int;
 }
