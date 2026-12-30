@@ -278,7 +278,7 @@ jobs:
           $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
           $store = app(App\Ingest\Store\MongoLogStore::class);
           $client = new MongoDB\Client('mongodb://127.0.0.1:27017');
-          $first = $client->selectDatabase('beacon_logs')->selectCollection('log_events')->findOne();
+          $first = $client->selectDatabase('beacon_logs')->selectCollection('mongo_log_events')->findOne();
           $event = $first === null ? null : $store->find((string) $first->_id);
           $page = $store->search([], 10);
           $summary = $store->networkSummary(new DateTimeImmutable('-30 days'));
