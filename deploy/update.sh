@@ -10,6 +10,9 @@ load_deploy_conf
 resolve_settings
 
 cd "$APP_DIR"
+MONGODB_URI="$(env_get MONGODB_URI)"
+[ -n "$MONGODB_URI" ] || die "Set MONGODB_URI in .env to the authenticated private MongoDB endpoint before updating Beacon."
+
 log "Pulling latest code"
 git pull --ff-only
 
@@ -19,9 +22,6 @@ install_mongodb_extension
 if [ "$MONGODB_EXTENSION_CHANGED" = "1" ]; then
     systemctl restart "php${PHP_VERSION}-fpm"
 fi
-MONGODB_URI="$(env_get MONGODB_URI)"
-[ -n "$MONGODB_URI" ] || die "Set MONGODB_URI in .env to the authenticated private MongoDB endpoint before updating Beacon."
-
 log "Installing PHP dependencies"
 composer_install
 fix_permissions
