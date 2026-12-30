@@ -74,7 +74,7 @@ final class MongoLogStore implements LogStore
     public function find(string $id): ?object
     {
         try {
-            return MongoLogEvent::query()->with('device')->find($id);
+            return MongoLogEvent::query()->find($id);
         } catch (\InvalidArgumentException) {
             return null;
         }
