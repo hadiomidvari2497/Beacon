@@ -145,7 +145,7 @@ jobs:
           QUEUE_CONNECTION: sync
 
   runtime-integration:
-    name: MySQL & Redis Integration
+    name: MySQL, Redis & MongoDB Integration
     runs-on: ubuntu-latest
     services:
       mysql:
@@ -171,6 +171,15 @@ jobs:
           --health-interval=10s
           --health-timeout=5s
           --health-retries=10
+      mongodb:
+        image: mongo:8.0
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd="mongosh --quiet --eval 'db.adminCommand({ ping: 1 }).ok'"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
     env:
       APP_ENV: production
       APP_DEBUG: "false"
@@ -182,6 +191,8 @@ jobs:
       DB_USERNAME: beacon
       DB_PASSWORD: ci-mysql-password
       REDIS_HOST: 127.0.0.1
+      MONGODB_URI: mongodb://127.0.0.1:27017
+      MONGODB_DATABASE: beacon_logs
       CACHE_STORE: redis
       SESSION_DRIVER: file
     steps:
@@ -198,6 +209,8 @@ jobs:
         run: composer install --no-dev --no-interaction --prefer-dist --no-progress
       - name: Migrate and seed
         run: php artisan migrate --seed --force
+      - name: Create MongoDB log indexes
+        run: php artisan beacon:logs-indexes
       - name: Syslog ingestion end-to-end
         shell: bash
         timeout-minutes: 3
@@ -207,28 +220,74 @@ jobs:
           set -euo pipefail
           php artisan beacon:syslog-receive --host=127.0.0.1 --udp-port=5514 --tcp-port=5515 > /tmp/receiver.log 2>&1 &
           receiver=$!
-          sleep 3
+          for _ in {1..30}; do
+            if grep -q 'Syslog receiver listening' /tmp/receiver.log; then break; fi
+            if ! kill -0 "$receiver" 2>/dev/null; then cat /tmp/receiver.log; exit 1; fi
+            sleep 1
+          done
+          if ! grep -q 'Syslog receiver listening' /tmp/receiver.log; then
+            cat /tmp/receiver.log
+            echo "Syslog receiver did not become ready."
+            exit 1
+          fi
           printf '<189>124: *Dec  7 10:00:00.123: %%LINK-3-UPDOWN: Interface Gi0/1, changed state to down' > /dev/udp/127.0.0.1/5514
           exec 3<>/dev/tcp/127.0.0.1/5515
           printf '<38>Dec  7 10:00:01 web-01 sshd[812]: Failed password for root\n' >&3
           exec 3>&-
-          sleep 2
+          queue_length=0
+          for _ in {1..15}; do
+            queue_length="$(php -r 'require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap(); echo app(App\Ingest\Queue\IngestQueue::class)->length();')"
+            if [ "$queue_length" -ge 2 ]; then break; fi
+            sleep 1
+          done
+          if [ "$queue_length" -lt 2 ]; then
+            cat /tmp/receiver.log
+            php -r 'require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap(); var_export(app(App\Ingest\Queue\IngestQueue::class)->stats());' || true
+            echo "Expected 2 queued syslog messages, found $queue_length."
+            exit 1
+          fi
           kill -TERM "$receiver"
-          for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$receiver" 2>/dev/null || break; sleep 1; done
-          kill -KILL "$receiver" 2>/dev/null || true
+          wait "$receiver" || true
           cat /tmp/receiver.log
           timeout 60 php artisan beacon:syslog-process --once
           php <<'PHP'
           <?php
-          $pdo = new PDO('mysql:host=127.0.0.1;dbname=beacon', 'beacon', 'ci-mysql-password');
-          $rows = $pdo->query('SELECT protocol, severity, hostname, message FROM log_events ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
-          print_r($rows);
+          require 'vendor/autoload.php';
+          $client = new MongoDB\Client('mongodb://127.0.0.1:27017');
+          $rows = $client->selectDatabase('beacon_logs')->selectCollection('mongo_log_events')
+              ->find([], ['sort' => ['received_at' => 1]])->toArray();
+          $rows = array_map(fn ($row) => (array) $row, $rows);
+          print_r(array_map(fn ($row) => [
+              'protocol' => $row['protocol'] ?? null,
+              'severity' => $row['severity'] ?? null,
+              'hostname' => $row['hostname'] ?? null,
+              'message' => $row['message'] ?? null,
+          ], $rows));
           $byProtocol = array_column($rows, null, 'protocol');
           $ok = count($rows) === 2
               && str_contains($byProtocol['udp']['message'] ?? '', '%LINK-3-UPDOWN')
               && ($byProtocol['tcp']['hostname'] ?? null) === 'web-01'
-              && (int) ($byProtocol['tcp']['severity'] ?? -1) === 6;
+              && (int) ($byProtocol['tcp']['severity'] ?? -1) === 6
+              && ($byProtocol['udp']['received_at'] ?? null) instanceof MongoDB\BSON\UTCDateTime;
           exit($ok ? 0 : 1);
+          PHP
+          php <<'PHP'
+          <?php
+          require 'vendor/autoload.php';
+          $app = require 'bootstrap/app.php';
+          $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+          $store = app(App\Ingest\Store\MongoLogStore::class);
+          $client = new MongoDB\Client('mongodb://127.0.0.1:27017');
+          $first = $client->selectDatabase('beacon_logs')->selectCollection('mongo_log_events')->findOne();
+          $event = $first === null ? null : $store->find((string) $first->_id);
+          $page = $store->search([], 10);
+          $summary = $store->networkSummary(new DateTimeImmutable('-30 days'));
+          $groups = $store->thresholdGroups([], new DateTimeImmutable('-30 days'), null, 1);
+          if ($event === null || count($page->items()) !== 2 || $summary['total_events'] !== 2 || count($groups) !== 1) {
+              fwrite(STDERR, "MongoDB LogStore integration checks failed.\n");
+              exit(1);
+          }
+          echo "MongoDB LogStore lookup, summary and threshold aggregation: OK\n";
           PHP
       - name: Start PHP server
         run: |
@@ -243,6 +302,7 @@ jobs:
           echo "$response" | grep -q '"status":"ok"'
           echo "$response" | grep -q '"mysql":true'
           echo "$response" | grep -q '"redis":true'
+          echo "$response" | grep -q '"mongodb":true'
       - name: Show server log on failure
         if: failure()
         run: cat /tmp/php-server.log || true

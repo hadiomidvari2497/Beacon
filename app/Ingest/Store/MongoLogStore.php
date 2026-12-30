@@ -3,16 +3,35 @@
 namespace App\Ingest\Store;
 
 use App\Models\MongoLogEvent;
+use DateTimeImmutable;
 use DateTimeInterface;
 use Illuminate\Contracts\Pagination\CursorPaginator;
 use MongoDB\BSON\Regex;
+use MongoDB\BSON\UTCDateTime;
 
 final class MongoLogStore implements LogStore
 {
     public function insert(array $rows): void
     {
         foreach (array_chunk($rows, 500) as $chunk) {
-            MongoLogEvent::query()->insert($chunk);
+            $documents = array_map(function (array $row): array {
+                foreach (['received_at', 'occurred_at'] as $field) {
+                    if (($row[$field] ?? null) !== null && ! $row[$field] instanceof UTCDateTime) {
+                        $date = $row[$field] instanceof DateTimeInterface
+                            ? DateTimeImmutable::createFromInterface($row[$field])
+                            : new DateTimeImmutable((string) $row[$field], new \DateTimeZone('UTC'));
+                        $row[$field] = new UTCDateTime($date->getTimestamp() * 1000 + (int) $date->format('v'));
+                    }
+                }
+
+                if (isset($row['vendor_data']) && is_string($row['vendor_data'])) {
+                    $row['vendor_data'] = json_decode($row['vendor_data'], true, 512, JSON_THROW_ON_ERROR);
+                }
+
+                return $row;
+            }, $chunk);
+
+            MongoLogEvent::query()->insert($documents);
         }
     }
 
@@ -50,6 +69,115 @@ final class MongoLogStore implements LogStore
         }
 
         return $query->orderByDesc('received_at')->orderByDesc('_id')->cursorPaginate($perPage);
+    }
+
+    public function find(string $id): ?object
+    {
+        try {
+            return MongoLogEvent::query()->find($id);
+        } catch (\InvalidArgumentException) {
+            return null;
+        }
+    }
+
+    public function thresholdGroups(array $conditions, DateTimeInterface $since, ?string $groupBy, int $threshold): array
+    {
+        $match = ['received_at' => ['$gte' => new UTCDateTime($since->getTimestamp() * 1000 + (int) $since->format('v'))]];
+
+        foreach (['activity', 'hostname'] as $field) {
+            if (! empty($conditions[$field])) {
+                $match[$field] = $conditions[$field];
+            }
+        }
+        if (isset($conditions['severity_max']) && $conditions['severity_max'] !== '') {
+            $match['severity'] = ['$lte' => (int) $conditions['severity_max']];
+        }
+        if (! empty($conditions['device_id'])) {
+            $match['device_id'] = (int) $conditions['device_id'];
+        }
+        if (! empty($conditions['q'])) {
+            $match['message'] = new Regex(preg_quote((string) $conditions['q']), 'i');
+        }
+
+        if ($groupBy !== null) {
+            $match[$groupBy] = ['$nin' => [null, '']];
+        }
+
+        $pipeline = [
+            ['$match' => $match],
+            ['$sort' => ['received_at' => -1, '_id' => -1]],
+            ['$group' => [
+                '_id' => $groupBy === null ? null : '$'.$groupBy,
+                'total' => ['$sum' => 1],
+                'last_id' => ['$first' => '$_id'],
+            ]],
+            ['$match' => ['total' => ['$gte' => $threshold]]],
+            ['$sort' => ['total' => -1]],
+            ['$limit' => 50],
+        ];
+
+        $rows = MongoLogEvent::raw(fn ($collection) => $collection->aggregate($pipeline));
+        $groups = [];
+
+        foreach ($rows as $row) {
+            $groups[] = (object) [
+                'gkey' => $row->_id,
+                'total' => (int) $row->total,
+                'last_id' => (string) $row->last_id,
+            ];
+        }
+
+        return $groups;
+    }
+
+    public function networkActivityRows(DateTimeInterface $since): array
+    {
+        $activities = ['rdp_auth', 'rdp_session', 'rdp_logon', 'rdp_failed', 'rdp_reconnect', 'rdp_disconnect', 'rdp_logoff', 'ssh_logon', 'ssh_failed', 'ssh_logoff', 'ssh_lockout', 'logon_failed', 'sudo_failed', 'su_failed', 'net_in', 'net_out'];
+        $rows = MongoLogEvent::raw(fn ($collection) => $collection->aggregate([
+            ['$match' => [
+                'received_at' => ['$gte' => new UTCDateTime($since->getTimestamp() * 1000 + (int) $since->format('v'))],
+                'activity' => ['$in' => $activities],
+            ]],
+            ['$group' => [
+                '_id' => [
+                    'hostname' => '$hostname',
+                    'peer_ip' => '$peer_ip',
+                    'actor' => '$actor',
+                    'activity' => '$activity',
+                    'port' => '$port',
+                ],
+                'total' => ['$sum' => 1],
+                'last_at' => ['$max' => '$received_at'],
+            ]],
+        ]));
+
+        $result = [];
+        foreach ($rows as $row) {
+            $result[] = (object) [
+                'hostname' => $row->_id->hostname ?? null,
+                'peer_ip' => $row->_id->peer_ip ?? null,
+                'actor' => $row->_id->actor ?? null,
+                'activity' => $row->_id->activity ?? null,
+                'port' => $row->_id->port ?? null,
+                'total' => (int) $row->total,
+                'last_at' => $row->last_at ?? null,
+            ];
+        }
+
+        return $result;
+    }
+
+    public function networkSummary(DateTimeInterface $since): array
+    {
+        $filter = ['received_at' => ['$gte' => new UTCDateTime($since->getTimestamp() * 1000 + (int) $since->format('v'))]];
+        $activityFilter = $filter + ['activity' => ['$ne' => null]];
+        $collection = MongoLogEvent::raw(fn ($collection) => $collection);
+
+        return [
+            'hosts' => count(array_filter($collection->distinct('hostname', $activityFilter), fn ($host) => $host !== null && $host !== '')),
+            'total_events' => $collection->countDocuments($filter),
+            'activity_events' => $collection->countDocuments($activityFilter),
+        ];
     }
 
     public function prune(DateTimeInterface $before, int $chunkSize = 10000): int

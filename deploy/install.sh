@@ -38,8 +38,11 @@ apt-get install -y \
     "php${PHP_VERSION}-fpm" "php${PHP_VERSION}-cli" "php${PHP_VERSION}-mysql" \
     "php${PHP_VERSION}-mbstring" "php${PHP_VERSION}-xml" "php${PHP_VERSION}-curl" \
     "php${PHP_VERSION}-intl" "php${PHP_VERSION}-zip" "php${PHP_VERSION}-bcmath" \
-    "php${PHP_VERSION}-opcache" \
+    "php${PHP_VERSION}-opcache" "php${PHP_VERSION}-dev" php-pear \
     git unzip curl openssl ca-certificates xz-utils iputils-ping
+
+log "Installing MongoDB PHP extension"
+install_mongodb_extension
 
 log "Preparing .env"
 [ -f "$ENV_FILE" ] || cp "$APP_DIR/.env.example" "$ENV_FILE"
@@ -50,6 +53,8 @@ env_set APP_ENV production
 env_set APP_DEBUG false
 env_set DB_HOST 127.0.0.1
 env_set REDIS_HOST 127.0.0.1
+MONGODB_URI="$(env_get MONGODB_URI)"
+[ -n "$MONGODB_URI" ] || die "Set MONGODB_URI in .env to the authenticated private MongoDB endpoint before installing Beacon."
 env_set APP_URL "${BEACON_APP_URL:-http://localhost}"
 fix_permissions
 

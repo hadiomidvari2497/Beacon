@@ -143,6 +143,26 @@ class SyslogProcessorTest extends TestCase
                 throw new RuntimeException('not used');
             }
 
+            public function find(string $id): ?object
+            {
+                return null;
+            }
+
+            public function thresholdGroups(array $conditions, DateTimeInterface $since, ?string $groupBy, int $threshold): array
+            {
+                return [];
+            }
+
+            public function networkActivityRows(DateTimeInterface $since): array
+            {
+                return [];
+            }
+
+            public function networkSummary(DateTimeInterface $since): array
+            {
+                return ['hosts' => 0, 'total_events' => 0, 'activity_events' => 0];
+            }
+
             public function prune(DateTimeInterface $before, int $chunkSize = 10000): int
             {
                 return 0;

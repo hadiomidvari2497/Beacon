@@ -112,6 +112,30 @@ configure_redis_persistence() {
     mv "$tmp" "$conf"
 }
 
+# Install a current MongoDB PHP driver compatible with mongodb/laravel-mongodb.
+# Ubuntu 24.04's packaged extension is older than the supported Composer driver range,
+# so build the current PECL release against the selected PHP API.
+export MONGODB_EXTENSION_CHANGED=0
+install_mongodb_extension() {
+    local current
+    current="$(php -r 'echo phpversion("mongodb") ?: "";')"
+    if [ -n "$current" ] && php -r 'exit(version_compare(phpversion("mongodb"), "1.21.0", ">=") ? 0 : 1);'; then
+        log "MongoDB PHP extension $current is already compatible"
+        return 0
+    fi
+
+    log "Building MongoDB PHP extension from PECL"
+    if ! printf '\n' | pecl install mongodb; then
+        die "Could not install the MongoDB PHP extension. Check PECL connectivity and PHP development headers."
+    fi
+    printf 'extension=mongodb.so\n' >"/etc/php/${PHP_VERSION}/mods-available/mongodb.ini"
+    phpenmod -v "$PHP_VERSION" mongodb
+
+    php -r 'exit(extension_loaded("mongodb") && version_compare(phpversion("mongodb"), "1.21.0", ">=") ? 0 : 1);' \
+        || die "MongoDB PHP extension is missing or too old after installation."
+    MONGODB_EXTENSION_CHANGED=1
+}
+
 # ---- app tasks ----
 artisan() { (cd "$APP_DIR" && runuser -u www-data -- php artisan "$@"); }
 
