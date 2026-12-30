@@ -261,9 +261,10 @@ jobs:
           $client = new MongoDB\Client('mongodb://127.0.0.1:27017');
           $first = $client->selectDatabase('beacon_logs')->selectCollection('log_events')->findOne();
           $event = $first === null ? null : $store->find((string) $first->_id);
+          $page = $store->search([], 10);
           $summary = $store->networkSummary(new DateTimeImmutable('-30 days'));
           $groups = $store->thresholdGroups([], new DateTimeImmutable('-30 days'), null, 1);
-          if ($event === null || $summary['total_events'] !== 2 || count($groups) !== 1) {
+          if ($event === null || count($page->items()) !== 2 || $summary['total_events'] !== 2 || count($groups) !== 1) {
               fwrite(STDERR, "MongoDB LogStore integration checks failed.\n");
               exit(1);
           }
