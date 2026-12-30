@@ -171,6 +171,15 @@ jobs:
           --health-interval=10s
           --health-timeout=5s
           --health-retries=10
+      mongodb:
+        image: mongo:8.0
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd="mongosh --quiet --eval 'db.adminCommand({ ping: 1 }).ok'"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
     env:
       APP_ENV: production
       APP_DEBUG: "false"
@@ -182,6 +191,8 @@ jobs:
       DB_USERNAME: beacon
       DB_PASSWORD: ci-mysql-password
       REDIS_HOST: 127.0.0.1
+      MONGODB_URI: mongodb://127.0.0.1:27017
+      MONGODB_DATABASE: beacon_logs
       CACHE_STORE: redis
       SESSION_DRIVER: file
     steps:
@@ -198,6 +209,8 @@ jobs:
         run: composer install --no-dev --no-interaction --prefer-dist --no-progress
       - name: Migrate and seed
         run: php artisan migrate --seed --force
+      - name: Create MongoDB log indexes
+        run: php artisan beacon:logs-indexes
       - name: Syslog ingestion end-to-end
         shell: bash
         timeout-minutes: 3
@@ -220,14 +233,22 @@ jobs:
           timeout 60 php artisan beacon:syslog-process --once
           php <<'PHP'
           <?php
-          $pdo = new PDO('mysql:host=127.0.0.1;dbname=beacon', 'beacon', 'ci-mysql-password');
-          $rows = $pdo->query('SELECT protocol, severity, hostname, message FROM log_events ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
-          print_r($rows);
+          $client = new MongoDB\\Client('mongodb://127.0.0.1:27017');
+          $rows = $client->selectDatabase('beacon_logs')->selectCollection('log_events')
+              ->find([], ['sort' => ['received_at' => 1]])->toArray();
+          $rows = array_map(fn ($row) => (array) $row, $rows);
+          print_r(array_map(fn ($row) => [
+              'protocol' => $row['protocol'] ?? null,
+              'severity' => $row['severity'] ?? null,
+              'hostname' => $row['hostname'] ?? null,
+              'message' => $row['message'] ?? null,
+          ], $rows));
           $byProtocol = array_column($rows, null, 'protocol');
           $ok = count($rows) === 2
               && str_contains($byProtocol['udp']['message'] ?? '', '%LINK-3-UPDOWN')
               && ($byProtocol['tcp']['hostname'] ?? null) === 'web-01'
-              && (int) ($byProtocol['tcp']['severity'] ?? -1) === 6;
+              && (int) ($byProtocol['tcp']['severity'] ?? -1) === 6
+              && ($byProtocol['udp']['received_at'] ?? null) instanceof MongoDB\\BSON\\UTCDateTime;
           exit($ok ? 0 : 1);
           PHP
       - name: Start PHP server
@@ -243,6 +264,7 @@ jobs:
           echo "$response" | grep -q '"status":"ok"'
           echo "$response" | grep -q '"mysql":true'
           echo "$response" | grep -q '"redis":true'
+          echo "$response" | grep -q '"mongodb":true'
       - name: Show server log on failure
         if: failure()
         run: cat /tmp/php-server.log || true
