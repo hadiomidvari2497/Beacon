@@ -25,7 +25,9 @@ class AppServiceProvider extends ServiceProvider
             config('beacon.ingest.heartbeat_prefix'),
         ));
 
-        $this->app->singleton(LogStore::class, MongoLogStore::class);
+        $this->app->singleton(LogStore::class, fn ($app) => $app->environment('testing')
+            ? new DatabaseLogStore()
+            : new MongoLogStore());
 
         $this->app->singleton(SyslogParser::class, fn () => new SyslogParser(
             new DateTimeZone((string) config('beacon.syslog.timezone')),
