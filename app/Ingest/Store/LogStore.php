@@ -19,5 +19,11 @@ interface LogStore
 
     public function find(string $id): ?object;
 
+    /**
+     * @param  array<string, mixed>  $conditions
+     * @return list<object{gkey: mixed, total: int, last_id: string|int}>
+     */
+    public function thresholdGroups(array $conditions, DateTimeInterface $since, ?string $groupBy, int $threshold): array;
+
     public function prune(DateTimeInterface $before, int $chunkSize = 10000): int;
 }
