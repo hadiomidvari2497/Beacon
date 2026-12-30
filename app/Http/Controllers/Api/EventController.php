@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Api;
 
 use App\Ingest\Store\LogStore;
 use App\Models\Device;
-use App\Models\LogEvent;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
