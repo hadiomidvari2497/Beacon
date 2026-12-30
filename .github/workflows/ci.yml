@@ -220,15 +220,34 @@ jobs:
           set -euo pipefail
           php artisan beacon:syslog-receive --host=127.0.0.1 --udp-port=5514 --tcp-port=5515 > /tmp/receiver.log 2>&1 &
           receiver=$!
-          sleep 3
+          for _ in {1..30}; do
+            if grep -q 'Syslog receiver listening' /tmp/receiver.log; then break; fi
+            if ! kill -0 "$receiver" 2>/dev/null; then cat /tmp/receiver.log; exit 1; fi
+            sleep 1
+          done
+          if ! grep -q 'Syslog receiver listening' /tmp/receiver.log; then
+            cat /tmp/receiver.log
+            echo "Syslog receiver did not become ready."
+            exit 1
+          fi
           printf '<189>124: *Dec  7 10:00:00.123: %%LINK-3-UPDOWN: Interface Gi0/1, changed state to down' > /dev/udp/127.0.0.1/5514
           exec 3<>/dev/tcp/127.0.0.1/5515
-          printf '<38>Dec  7 10:00:01 web-01 sshd[812]: Failed password for root\n' >&3
+          printf '<38>Dec  7 10:00:01 web-01 sshd[812]: Failed password for root\\n' >&3
           exec 3>&-
-          sleep 2
+          queue_length=0
+          for _ in {1..15}; do
+            queue_length="$(php -r 'require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap(); echo app(App\\Ingest\\Queue\\IngestQueue::class)->length();')"
+            if [ "$queue_length" -ge 2 ]; then break; fi
+            sleep 1
+          done
+          if [ "$queue_length" -lt 2 ]; then
+            cat /tmp/receiver.log
+            php -r 'require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap(); var_export(app(App\\Ingest\\Queue\\IngestQueue::class)->stats());' || true
+            echo "Expected 2 queued syslog messages, found $queue_length."
+            exit 1
+          fi
           kill -TERM "$receiver"
-          for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$receiver" 2>/dev/null || break; sleep 1; done
-          kill -KILL "$receiver" 2>/dev/null || true
+          wait "$receiver" || true
           cat /tmp/receiver.log
           timeout 60 php artisan beacon:syslog-process --once
           php <<'PHP'
