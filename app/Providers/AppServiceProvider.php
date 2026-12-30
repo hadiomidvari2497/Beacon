@@ -6,6 +6,7 @@ use App\Ingest\DeviceResolver;
 use App\Ingest\Queue\IngestQueue;
 use App\Ingest\Queue\RedisIngestQueue;
 use App\Ingest\Store\DatabaseLogStore;
+use App\Ingest\Store\MongoLogStore;
 use App\Ingest\Store\LogStore;
 use App\Ingest\Syslog\SyslogParser;
 use App\Ingest\SyslogProcessor;
