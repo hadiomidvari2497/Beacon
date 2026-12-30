@@ -2,11 +2,11 @@
 
 namespace App\Alerting;
 
+use App\Ingest\Store\LogStore;
 use App\Models\Alert;
 use App\Models\AlertRule;
 use App\Models\Device;
 use App\Models\NotificationChannel;
-use App\Ingest\Store\LogStore;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Log;
 use stdClass;
