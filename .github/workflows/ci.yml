@@ -145,7 +145,7 @@ jobs:
           QUEUE_CONNECTION: sync
 
   runtime-integration:
-    name: MySQL & Redis Integration
+    name: MySQL, Redis & MongoDB Integration
     runs-on: ubuntu-latest
     services:
       mysql:
@@ -250,6 +250,21 @@ jobs:
               && (int) ($byProtocol['tcp']['severity'] ?? -1) === 6
               && ($byProtocol['udp']['received_at'] ?? null) instanceof MongoDB\\BSON\\UTCDateTime;
           exit($ok ? 0 : 1);
+          PHP
+          php <<'PHP'
+          <?php
+          require 'vendor/autoload.php';
+          $app = require 'bootstrap/app.php';
+          $app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap();
+          $store = app(App\\Ingest\\Store\\MongoLogStore::class);
+          $event = $store->find((string) $rows[0]['_id']);
+          $summary = $store->networkSummary(new DateTimeImmutable('-30 days'));
+          $groups = $store->thresholdGroups([], new DateTimeImmutable('-30 days'), null, 1);
+          if ($event === null || $summary['total_events'] !== 2 || count($groups) !== 1) {
+              fwrite(STDERR, "MongoDB LogStore integration checks failed.\\n");
+              exit(1);
+          }
+          echo "MongoDB LogStore lookup, summary and threshold aggregation: OK\\n";
           PHP
       - name: Start PHP server
         run: |
