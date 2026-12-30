@@ -234,7 +234,7 @@ jobs:
           php <<'PHP'
           <?php
           require 'vendor/autoload.php';
-          $client = new MongoDB\\Client('mongodb://127.0.0.1:27017');
+          $client = new MongoDB\Client('mongodb://127.0.0.1:27017');
           $rows = $client->selectDatabase('beacon_logs')->selectCollection('log_events')
               ->find([], ['sort' => ['received_at' => 1]])->toArray();
           $rows = array_map(fn ($row) => (array) $row, $rows);
@@ -249,7 +249,7 @@ jobs:
               && str_contains($byProtocol['udp']['message'] ?? '', '%LINK-3-UPDOWN')
               && ($byProtocol['tcp']['hostname'] ?? null) === 'web-01'
               && (int) ($byProtocol['tcp']['severity'] ?? -1) === 6
-              && ($byProtocol['udp']['received_at'] ?? null) instanceof MongoDB\\BSON\\UTCDateTime;
+              && ($byProtocol['udp']['received_at'] ?? null) instanceof MongoDB\BSON\UTCDateTime;
           exit($ok ? 0 : 1);
           PHP
           php <<'PHP'
