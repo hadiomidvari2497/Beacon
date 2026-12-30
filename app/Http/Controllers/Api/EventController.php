@@ -80,7 +80,7 @@ class EventController
         $page = $store->search($filters, (int) ($data['per_page'] ?? 50));
 
         return response()->json([
-            'data' => collect($page->items())->map(fn (LogEvent $event) => $event->toApi())->all(),
+            'data' => collect($page->items())->map(fn (object $event) => $event->toApi())->all(),
             'meta' => [
                 'per_page' => $page->perPage(),
                 'next_cursor' => $page->nextCursor()?->encode(),
@@ -133,8 +133,12 @@ class EventController
         return $filters;
     }
 
-    public function show(LogEvent $event): JsonResponse
+    public function show(string $event, LogStore $store): JsonResponse
     {
-        return response()->json(['data' => $event->load('device:id,uuid,name')->toApi(withRaw: true)]);
+        $logEvent = $store->find($event);
+
+        abort_if($logEvent === null, 404, 'Log event not found.');
+
+        return response()->json(['data' => $logEvent->toApi(withRaw: true)]);
     }
 }
