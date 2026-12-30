@@ -26,7 +26,7 @@ final class AlertEngine
 
     private const ICONS = ['critical' => '🚨', 'warning' => '⚠️', 'info' => 'ℹ️'];
 
-    public function __construct(private readonly Notifier $notifier) {}
+    public function __construct(private readonly Notifier $notifier, private readonly LogStore $logs) {}
 
     /**
      * @return array{fired: int, resolved: int}
@@ -54,46 +54,11 @@ final class AlertEngine
 
     private function eventThreshold(AlertRule $rule, CarbonImmutable $now, int $room): int
     {
-        $since = $now->subMinutes(max(1, $rule->window_minutes))->format('Y-m-d H:i:s.u');
-        $base = DB::table('log_events')->where('received_at', '>=', $since);
+        $since = $now->subMinutes(max(1, $rule->window_minutes));
         $conditions = $rule->conditions ?? [];
-
-        if (! empty($conditions['activity'])) {
-            $base->where('activity', $conditions['activity']);
-        }
-        if (isset($conditions['severity_max']) && $conditions['severity_max'] !== '') {
-            $base->where('severity', '<=', (int) $conditions['severity_max']);
-        }
-        if (! empty($conditions['device_id'])) {
-            $base->where('device_id', (int) $conditions['device_id']);
-        }
-        if (! empty($conditions['hostname'])) {
-            $base->where('hostname', $conditions['hostname']);
-        }
-        if (! empty($conditions['q'])) {
-            $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], (string) $conditions['q']);
-            $base->whereRaw("message like ? escape '!'", ['%'.$escaped.'%']);
-        }
-
         $column = in_array($rule->group_by, AlertRule::GROUP_BY, true) ? $rule->group_by : null;
         $threshold = max(1, $rule->threshold);
-
-        if ($column !== null) {
-            $groups = (clone $base)
-                ->whereNotNull($column)
-                ->where($column, '!=', '')
-                ->selectRaw($column.' as gkey, COUNT(*) as total, MAX(id) as last_id')
-                ->groupBy($column)
-                ->havingRaw('COUNT(*) >= ?', [$threshold])
-                ->orderByDesc('total')
-                ->limit(50)
-                ->get();
-        } else {
-            $total = (clone $base)->count();
-            $groups = $total >= $threshold
-                ? collect([(object) ['gkey' => null, 'total' => $total, 'last_id' => (clone $base)->max('id')]])
-                : collect();
-        }
+        $groups = $this->logs->thresholdGroups($conditions, $since, $column, $threshold);
 
         $created = 0;
         foreach ($groups as $group) {
@@ -120,7 +85,7 @@ final class AlertEngine
 
     private function fireEventAlert(AlertRule $rule, stdClass $group, ?string $key, CarbonImmutable $now): void
     {
-        $last = DB::table('log_events')->where('id', $group->last_id)->first(['message', 'hostname', 'device_id', 'source_ip']);
+        $last = $this->logs->find((string) $group->last_id);
         $labels = ['peer_ip' => 'آدرس مقابل', 'actor' => 'کاربر / رابط', 'hostname' => 'میزبان', 'source_ip' => 'آدرس فرستنده'];
 
         $lines = [
