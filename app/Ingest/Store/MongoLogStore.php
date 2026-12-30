@@ -99,6 +99,10 @@ final class MongoLogStore implements LogStore
             $match['message'] = new Regex(preg_quote((string) $conditions['q']), 'i');
         }
 
+        if ($groupBy !== null) {
+            $match[$groupBy] = ['$nin' => [null, '']];
+        }
+
         $pipeline = [
             ['$match' => $match],
             ['$sort' => ['received_at' => -1, '_id' => -1]],
