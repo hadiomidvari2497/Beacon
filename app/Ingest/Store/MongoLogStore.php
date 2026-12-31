@@ -160,14 +160,17 @@ final class MongoLogStore implements LogStore
 
         $result = [];
         foreach ($rows as $row) {
+            // The group key arrives as `_id` or `id`, as an array or an object, depending on
+            // how the driver hydrates raw results.
+            $group = data_get($row, '_id') ?? data_get($row, 'id');
             $result[] = (object) [
-                'hostname' => $row->_id->hostname ?? null,
-                'peer_ip' => $row->_id->peer_ip ?? null,
-                'actor' => $row->_id->actor ?? null,
-                'activity' => $row->_id->activity ?? null,
-                'port' => $row->_id->port ?? null,
-                'total' => (int) $row->total,
-                'last_at' => $row->last_at ?? null,
+                'hostname' => data_get($group, 'hostname'),
+                'peer_ip' => data_get($group, 'peer_ip'),
+                'actor' => data_get($group, 'actor'),
+                'activity' => data_get($group, 'activity'),
+                'port' => data_get($group, 'port'),
+                'total' => (int) data_get($row, 'total'),
+                'last_at' => data_get($row, 'last_at'),
             ];
         }
 
