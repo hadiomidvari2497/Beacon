@@ -82,7 +82,7 @@ if [[ -z "$BINARY" ]]; then
   command -v curl >/dev/null 2>&1 || pkg_install curl curl || { echo "curl is required to download the agent." >&2; exit 1; }
   CURL=(curl --silent --show-error --fail --location --connect-timeout 10 --max-time 180)
   ((INSECURE)) && CURL+=(--insecure)
-  if [[ "$SERVER" == http://* || "$SERVER" == https://* ]]; then CANDIDATES=("${SERVER%/}"); else CANDIDATES=("https://${SERVER}" "http://${SERVER}"); fi
+  if [[ "$SERVER" == http://* || "$SERVER" == https://* ]]; then CANDIDATES=("${SERVER%/}"); else CANDIDATES=("https://${SERVER}"); fi
   # With --pin the server certificate may be self-signed: check its SHA-256 fingerprint against the
   # pin first, then talk to it without CA validation (the pin replaces it).
   pin_matches() { # pin_matches https://host[:port]
@@ -102,7 +102,7 @@ if [[ -z "$BINARY" ]]; then
     fi
     if "${CURL_TRY[@]}" --output "$TMP/SHA256SUMS" "${c}/api/agent/download/SHA256SUMS" 2>/dev/null; then BASE="$c"; CURL=("${CURL_TRY[@]}"); break; fi
   done
-  [[ -n "$BASE" ]] || { echo "Cannot download the agent from ${SERVER}. Check the address, or use --binary, or --insecure for a self-signed certificate." >&2; exit 1; }
+  [[ -n "$BASE" ]] || { echo "Cannot download the agent from ${SERVER}. Check the address, or use --binary, or --pin for a self-signed certificate. For a server without HTTPS (not safe on untrusted networks), pass --server http://HOST explicitly." >&2; exit 1; }
   [[ "$BASE" == http://* ]] && echo "WARNING: downloading over plain HTTP; the checksum comes from the same server, so it does not protect against tampering on the network."
   "${CURL[@]}" --output "$TMP/beacon-agent" "${BASE}/api/agent/download/beacon-agent-linux-${ARCH}"
   EXPECTED="$(awk -v f="beacon-agent-linux-${ARCH}" '$2==f {print $1}' "$TMP/SHA256SUMS")"

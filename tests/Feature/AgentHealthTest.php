@@ -75,4 +75,28 @@ class AgentHealthTest extends TestCase
 
         $this->assertNull($device->fresh()->agent_health);
     }
+
+    public function test_heartbeat_does_not_replace_an_address_set_in_the_panel(): void
+    {
+        $secret = Str::random(64);
+        $device = $this->device($secret);
+        $device->forceFill(['ip_address' => '192.0.2.50'])->save();
+
+        $this->withHeader('X-Beacon-Agent-Token', $secret)
+            ->postJson('/api/devices/'.$device->id.'/heartbeat')->assertOk();
+
+        $this->assertSame('192.0.2.50', $device->fresh()->ip_address);
+    }
+
+    public function test_heartbeat_updates_the_address_of_a_self_enrolled_machine(): void
+    {
+        $secret = Str::random(64);
+        $device = $this->device($secret);
+        $device->forceFill(['machine_id' => 'machine-0001', 'ip_address' => '192.0.2.50'])->save();
+
+        $this->withHeader('X-Beacon-Agent-Token', $secret)
+            ->postJson('/api/devices/'.$device->id.'/heartbeat')->assertOk();
+
+        $this->assertSame('127.0.0.1', $device->fresh()->ip_address);
+    }
 }

@@ -120,7 +120,7 @@ class DeviceController
 
         $device->forceFill([
             'last_seen_at' => now(),
-            'ip_address' => $request->ip(),
+            'ip_address' => $device->ipFromAgent($request->ip()),
             'agent_version' => $data['agent_version'] ?? $device->agent_version,
             ...($health !== null ? ['agent_health' => $health, 'agent_health_at' => now()] : []),
         ])->save();

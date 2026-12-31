@@ -12,7 +12,8 @@ class RemoteAgentInstaller
 {
     public function testConnection(array $credentials): string
     {
-        $ssh = $this->connect($credentials);
+        // Only the key exchange: no credentials are sent to a host nobody has verified yet.
+        $ssh = new SSH2($credentials['host'], (int) $credentials['port'], 10);
 
         try {
             return $this->fingerprint($ssh);
@@ -23,12 +24,13 @@ class RemoteAgentInstaller
 
     public function install(array $credentials, string $expectedFingerprint, int $deviceId, string $token): array
     {
-        $ssh = $this->connect($credentials);
+        $ssh = new SSH2($credentials['host'], (int) $credentials['port'], 10);
         $sftp = null;
         $remoteDir = '/tmp/beacon-agent-'.Str::lower(Str::random(16));
 
         try {
             $this->assertFingerprint($ssh, $expectedFingerprint);
+            $this->login($ssh, $credentials);
             $ssh->setTimeout(180);
 
             $uid = trim((string) $ssh->exec('id -u'));
@@ -43,8 +45,8 @@ class RemoteAgentInstaller
             }
 
             $sftp = new SFTP($credentials['host'], (int) $credentials['port'], 10);
-            $this->login($sftp, $credentials);
             $this->assertFingerprint($sftp, $expectedFingerprint);
+            $this->login($sftp, $credentials);
 
             if (! $sftp->mkdir($remoteDir, 0700)) {
                 throw new RuntimeException('Could not create a temporary directory on the remote host.');
@@ -87,10 +89,10 @@ class RemoteAgentInstaller
                 'output' => $this->safeOutput($output),
             ];
         } finally {
-            if ($ssh->isConnected()) {
+            if ($ssh->isAuthenticated()) {
                 $ssh->exec('rm -rf '.escapeshellarg($remoteDir));
-                $ssh->disconnect();
             }
+            $ssh->disconnect();
             if ($sftp instanceof SFTP) {
                 $sftp->disconnect();
             }
@@ -110,14 +112,6 @@ class RemoteAgentInstaller
         }
 
         return $options;
-    }
-
-    private function connect(array $credentials): SSH2
-    {
-        $ssh = new SSH2($credentials['host'], (int) $credentials['port'], 10);
-        $this->login($ssh, $credentials);
-
-        return $ssh;
     }
 
     private function login(SSH2 $connection, array $credentials): void
