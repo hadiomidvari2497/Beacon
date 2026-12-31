@@ -11,7 +11,7 @@ use MongoDB\BSON\UTCDateTime;
 
 class NetworkAnalyticsController
 {
-    private const RDP_ACTIVITIES = ['rdp_auth', 'rdp_session', 'rdp_logon', 'rdp_failed', 'rdp_reconnect', 'rdp_disconnect', 'rdp_logoff'];
+    private const RDP_ACTIVITIES = ['rdp_auth', 'rdp_connect', 'rdp_session', 'rdp_logon', 'rdp_failed', 'rdp_reconnect', 'rdp_disconnect', 'rdp_logoff'];
 
     private const SSH_ACTIVITIES = ['ssh_logon', 'ssh_failed', 'ssh_logoff', 'ssh_lockout'];
 
@@ -32,6 +32,15 @@ class NetworkAnalyticsController
         $failed = [];
         $talkers = [];
 
+        // Host + client pairs seen opening a Remote Desktop connection. With Network Level
+        // Authentication a wrong password is only logged as a generic failed sign-in.
+        $rdpPeers = [];
+        foreach ($rows as $row) {
+            if ($row->activity === 'rdp_connect' || ($row->activity === 'net_in' && (int) $row->port === 3389)) {
+                $rdpPeers[$row->hostname.'|'.$row->peer_ip] = true;
+            }
+        }
+
         foreach ($rows as $row) {
             $host = $row->hostname;
             $peer = $row->peer_ip;
@@ -43,14 +52,19 @@ class NetworkAnalyticsController
             if ((int) $row->port === 22) {
                 $activity = ['logon_ok' => 'ssh_logon', 'logon_failed' => 'ssh_failed', 'logoff' => 'ssh_logoff'][$activity] ?? $activity;
             }
+            if ($activity === 'logon_failed' && $peer && (int) $row->port !== 22 && isset($rdpPeers[$host.'|'.$peer])) {
+                $activity = 'rdp_failed_nla';
+            }
+            // An inbound TCP connection to 3389 is evidence too, even without a Windows session event.
+            $rdpActivity = $activity === 'net_in' && (int) $row->port === 3389 ? 'rdp_connect' : $activity;
             $key = json_encode([$host, $peer, $actor], JSON_THROW_ON_ERROR);
 
-            if (in_array($activity, self::RDP_ACTIVITIES, true)) {
+            if (in_array($rdpActivity, [...self::RDP_ACTIVITIES, 'rdp_failed_nla'], true)) {
                 $rdp[$key] ??= [
                     'host' => $host, 'source_ip' => $peer, 'user' => $actor,
                     'connections' => 0, 'failed' => 0, 'last_at' => null, 'by_activity' => [],
                 ];
-                $rdp[$key]['by_activity'][$activity] = ($rdp[$key]['by_activity'][$activity] ?? 0) + $total;
+                $rdp[$key]['by_activity'][$rdpActivity] = ($rdp[$key]['by_activity'][$rdpActivity] ?? 0) + $total;
                 $rdp[$key]['last_at'] = self::later($rdp[$key]['last_at'], $lastAt);
             }
 
@@ -68,8 +82,8 @@ class NetworkAnalyticsController
                 $ssh[$key]['last_at'] = self::later($ssh[$key]['last_at'], $lastAt);
             }
 
-            if (in_array($activity, self::FAILED_ACTIVITIES, true)) {
-                $kind = $activity;
+            if (in_array($activity, [...self::FAILED_ACTIVITIES, 'rdp_failed_nla'], true)) {
+                $kind = $activity === 'rdp_failed_nla' ? 'rdp_failed' : $activity;
                 if ($activity === 'logon_failed') {
                     $kind = self::PORT_KINDS[(int) $row->port] ?? ($peer ? 'remote_failed' : 'logon_failed');
                 }
@@ -94,10 +108,30 @@ class NetworkAnalyticsController
             }
         }
 
+        // TCP and connection events carry no user name: fold them into the same path's named rows.
+        $named = [];
+        foreach ($rdp as $key => $entry) {
+            if ($entry['user'] !== null && $entry['user'] !== '') {
+                $named[$entry['host'].'|'.$entry['source_ip']] = $key;
+            }
+        }
+        foreach ($rdp as $key => $entry) {
+            $target = $named[$entry['host'].'|'.$entry['source_ip']] ?? null;
+            if (($entry['user'] === null || $entry['user'] === '') && $target !== null) {
+                foreach ($entry['by_activity'] as $name => $count) {
+                    $rdp[$target]['by_activity'][$name] = max($rdp[$target]['by_activity'][$name] ?? 0, $count);
+                }
+                $rdp[$target]['last_at'] = self::later($rdp[$target]['last_at'], $entry['last_at']);
+                unset($rdp[$key]);
+            }
+        }
+
         foreach ($rdp as &$entry) {
             $by = $entry['by_activity'];
-            $entry['connections'] = max($by['rdp_auth'] ?? 0, $by['rdp_session'] ?? 0, $by['rdp_logon'] ?? 0);
-            $entry['failed'] = $by['rdp_failed'] ?? 0;
+            $success = max($by['rdp_auth'] ?? 0, $by['rdp_session'] ?? 0, $by['rdp_logon'] ?? 0, $by['rdp_reconnect'] ?? 0);
+            $entry['failed'] = max($by['rdp_failed'] ?? 0, $by['rdp_failed_nla'] ?? 0);
+            // Nothing says whether it got in or not: still show the connection.
+            $entry['connections'] = $success > 0 || $entry['failed'] > 0 ? $success : ($by['rdp_connect'] ?? 0);
             unset($entry['by_activity']);
         }
         unset($entry);
