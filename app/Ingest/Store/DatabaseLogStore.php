@@ -118,7 +118,7 @@ final class DatabaseLogStore implements LogStore
     {
         return DB::table('log_events')
             ->where('received_at', '>=', $since)
-            ->whereIn('activity', ['rdp_auth', 'rdp_session', 'rdp_logon', 'rdp_failed', 'rdp_reconnect', 'rdp_disconnect', 'rdp_logoff', 'ssh_logon', 'ssh_failed', 'ssh_logoff', 'ssh_lockout', 'logon_failed', 'sudo_failed', 'su_failed', 'logon_ok', 'logoff', 'net_in', 'net_out'])
+            ->whereIn('activity', ['rdp_auth', 'rdp_session', 'rdp_logon', 'rdp_failed', 'rdp_reconnect', 'rdp_disconnect', 'rdp_logoff', 'ssh_logon', 'ssh_failed', 'ssh_logoff', 'ssh_lockout', 'logon_failed', 'sudo_failed', 'su_failed', 'radius_reject', 'sip_auth_failed', 'logon_ok', 'logoff', 'net_in', 'net_out'])
             ->selectRaw('hostname, peer_ip, actor, activity, port, COUNT(*) as total, MAX(received_at) as last_at')
             ->groupBy('hostname', 'peer_ip', 'actor', 'activity', 'port')
             ->get()

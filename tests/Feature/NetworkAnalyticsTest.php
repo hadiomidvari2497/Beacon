@@ -146,4 +146,22 @@ class NetworkAnalyticsTest extends TestCase
         $this->withToken($token)->getJson('/api/analytics/network')->assertOk()
             ->assertJsonPath('data.summary.ssh_connections', 1);
     }
+
+    public function test_failed_sign_ins_are_named_after_their_service(): void
+    {
+        $this->event('logon_failed', 'RTR-01', '10.0.0.9', 'a', 23);
+        $this->event('logon_failed', 'RTR-01', '10.0.0.9', 'b', 8291);
+        $this->event('logon_failed', 'RTR-01', '10.0.0.9', 'c');
+        $this->event('logon_failed', 'WS-01', null, 'd');
+        $this->event('radius_reject', 'NAS-01', null, 'e');
+        $this->event('sip_auth_failed', 'PBX-01', '10.0.0.9', 'f', 5060);
+
+        $data = $this->withToken($this->tokenFor('viewer'))->getJson('/api/analytics/network')
+            ->assertOk()->json('data');
+
+        $this->assertEqualsCanonicalizing(
+            ['telnet_failed', 'winbox_failed', 'remote_failed', 'logon_failed', 'radius_reject', 'sip_auth_failed'],
+            array_column($data['failed_logons'], 'kind'),
+        );
+    }
 }
