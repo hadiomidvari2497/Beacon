@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Button from 'primevue/button'
 import Select from 'primevue/select'
+import ActivityFeed from '@/components/ActivityFeed.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { apiRequest } from '@/composables/useAuth'
@@ -108,6 +109,8 @@ const hint = computed<MessageKey | null>(() => {
         <i class="pi pi-info-circle mt-0.5 text-(--sev-warning)" aria-hidden="true" />
         <span>{{ t(hint) }}</span>
       </p>
+
+      <ActivityFeed :hours="hours" />
 
       <section class="panel overflow-hidden">
         <div class="px-5 pb-3 pt-5">

@@ -90,10 +90,10 @@ class LogParsersTest extends TestCase
 
     public function test_sshd_messages(): void
     {
-        $this->assertSame(['logon_failed', 'root', '203.0.113.9', 52344], $this->parse('Failed password for root from 203.0.113.9 port 52344 ssh2'));
-        $this->assertSame(['logon_failed', 'oracle', '203.0.113.9', 40000], $this->parse('Failed password for invalid user oracle from 203.0.113.9 port 40000 ssh2'));
-        $this->assertSame(['logon_failed', 'test', '203.0.113.9', 41000], $this->parse('Invalid user test from 203.0.113.9 port 41000'));
-        $this->assertSame(['logon_ok', 'hadi', '10.0.0.5', 50022], $this->parse('Accepted publickey for hadi from 10.0.0.5 port 50022 ssh2: RSA SHA256:abc'));
+        $this->assertSame(['logon_failed', 'root', '203.0.113.9', 22], $this->parse('Failed password for root from 203.0.113.9 port 52344 ssh2'));
+        $this->assertSame(['logon_failed', 'oracle', '203.0.113.9', 22], $this->parse('Failed password for invalid user oracle from 203.0.113.9 port 40000 ssh2'));
+        $this->assertSame(['logon_failed', 'test', '203.0.113.9', 22], $this->parse('Invalid user test from 203.0.113.9 port 41000'));
+        $this->assertSame(['logon_ok', 'hadi', '10.0.0.5', 22], $this->parse('Accepted publickey for hadi from 10.0.0.5 port 50022 ssh2: RSA SHA256:abc'));
         $this->assertSame(['logon_failed', 'root', '203.0.113.9', 22], $this->parse('pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=203.0.113.9  user=root'));
     }
 
@@ -186,5 +186,15 @@ class LogParsersTest extends TestCase
         $this->assertSame('203.0.113.8', $parsed->context['dstip']);
         $this->assertSame(8400, $parsed->context['rcvdbyte']);
         $this->assertSame(98765, $parsed->context['sessionid']);
+    }
+
+    public function test_destination_of_firewall_and_acl_traffic_is_kept(): void
+    {
+        $mikrotik = LogEnricher::default()->enrich('forward: in:bridge out:ether1, proto TCP (ACK), 10.0.0.7:50000->8.8.8.8:443, len 52');
+        $this->assertSame('8.8.8.8', $mikrotik->context['dstip']);
+
+        $cisco = LogEnricher::default()->enrich('%SEC-6-IPACCESSLOGP: list LOG permitted tcp 10.0.0.7(50000) -> 10.0.0.1(23), 1 packet');
+        $this->assertSame(['fw_log', '10.0.0.7', 23], [$cisco->activity, $cisco->peerIp, $cisco->port]);
+        $this->assertSame('10.0.0.1', $cisco->context['dstip']);
     }
 }

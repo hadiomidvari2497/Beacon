@@ -39,7 +39,14 @@ final class MikroTikParser implements LogParser
         if (preg_match('/in:\S+.*?(?:proto\s+\S+(?:\s+\([^)]*\))?,\s*)([0-9a-f:.]+?)(?::(\d+))?->([0-9a-f:.]+?)(?::(\d+))?,/i', $message, $m) === 1) {
             $drop = preg_match('/drop|deny|block|reject/i', $message) === 1;
 
-            return new ParsedLog($drop ? 'fw_drop' : 'fw_log', null, Support::ip($m[1]), Support::port($m[4] ?? null));
+            $context = array_filter([
+                'srcip' => Support::ip($m[1]),
+                'srcport' => Support::port($m[2] ?? null),
+                'dstip' => Support::ip($m[3]),
+                'dstport' => Support::port($m[4] ?? null),
+            ], fn ($value) => $value !== null);
+
+            return new ParsedLog($drop ? 'fw_drop' : 'fw_log', null, Support::ip($m[1]), Support::port($m[4] ?? null), $context);
         }
 
         return null;

@@ -30,6 +30,8 @@ class EventController
             'dst_port' => ['nullable', 'integer', 'between:0,65535'],
             'action' => ['nullable', 'string', 'max:32'],
             'policy_id' => ['nullable', 'integer', 'min:0'],
+            'feed' => ['nullable', 'in:network,all'],
+            'service' => ['nullable', 'in:ssh,telnet,rdp,web,winbox,vpn,sip,firewall'],
             'per_page' => ['nullable', 'integer', 'between:1,200'],
         ]);
 
@@ -74,6 +76,8 @@ class EventController
             'dst_port' => isset($data['dst_port']) ? (int) $data['dst_port'] : null,
             'action' => $data['action'] ?? null,
             'policy_id' => isset($data['policy_id']) ? (int) $data['policy_id'] : null,
+            'feed' => $data['feed'] ?? null,
+            'service' => $data['service'] ?? null,
         ];
 
         $page = $store->search($filters, (int) ($data['per_page'] ?? 50));

@@ -36,6 +36,10 @@ class NetworkAnalyticsController
             $activity = $row->activity;
             $total = (int) $row->total;
             $lastAt = self::dateString($row->last_at);
+            // Syslog devices and servers report a generic sign-in; port 22 makes it an SSH one.
+            if ((int) $row->port === 22) {
+                $activity = ['logon_ok' => 'ssh_logon', 'logon_failed' => 'ssh_failed', 'logoff' => 'ssh_logoff'][$activity] ?? $activity;
+            }
             $key = json_encode([$host, $peer, $actor], JSON_THROW_ON_ERROR);
 
             if (in_array($activity, self::RDP_ACTIVITIES, true)) {
