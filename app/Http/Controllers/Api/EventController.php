@@ -31,7 +31,7 @@ class EventController
             'action' => ['nullable', 'string', 'max:32'],
             'policy_id' => ['nullable', 'integer', 'min:0'],
             'feed' => ['nullable', 'in:network,all'],
-            'service' => ['nullable', 'in:ssh,telnet,rdp,web,winbox,vpn,sip,firewall'],
+            'service' => ['nullable', 'in:ssh,telnet,rdp,web,winbox,vpn,dns,sip,firewall'],
             'per_page' => ['nullable', 'integer', 'between:1,200'],
         ]);
 

@@ -33,6 +33,7 @@ type Normalized struct {
 	PeerIP   string // the other machine (source of a logon/RDP session, remote end of a connection)
 	Port     int    // service port when known (3389 for RDP, 445 for SMB)
 	Actor    string // DOMAIN\user involved
+	Domain   string // host, site or network name when there is one
 }
 
 func isLocalAddr(ip string) bool {
@@ -60,25 +61,25 @@ func Normalize(channel, provider string, id int, f Fields) Normalized {
 	ch := strings.ToLower(channel)
 	switch {
 	case strings.Contains(ch, "remoteconnectionmanager") && id == 1149:
-		return Normalized{"rdp_auth", cleanIP(f.get("Param3")), 3389, userOf(f.get("Param2"), f.get("Param1"))}
+		return Normalized{"rdp_auth", cleanIP(f.get("Param3")), 3389, userOf(f.get("Param2"), f.get("Param1")), ""}
 	case strings.Contains(ch, "localsessionmanager"):
 		peer := cleanIP(f.get("Address"))
 		switch id {
 		case 21:
-			return Normalized{"rdp_session", peer, 3389, f.get("User")}
+			return Normalized{"rdp_session", peer, 3389, f.get("User"), ""}
 		case 25:
-			return Normalized{"rdp_reconnect", peer, 3389, f.get("User")}
+			return Normalized{"rdp_reconnect", peer, 3389, f.get("User"), ""}
 		case 24:
-			return Normalized{"rdp_disconnect", peer, 3389, f.get("User")}
+			return Normalized{"rdp_disconnect", peer, 3389, f.get("User"), ""}
 		case 23:
-			return Normalized{"rdp_logoff", peer, 3389, f.get("User")}
+			return Normalized{"rdp_logoff", peer, 3389, f.get("User"), ""}
 		}
 	case strings.Contains(ch, "rdpcorets"):
 		switch id {
 		case 140: // client connected but the user name or password was wrong
-			return Normalized{"rdp_failed", anyIP(f), 3389, ""}
+			return Normalized{"rdp_failed", anyIP(f), 3389, "", ""}
 		case 131: // a TCP connection from a client was accepted
-			return Normalized{"rdp_connect", anyIP(f), 3389, ""}
+			return Normalized{"rdp_connect", anyIP(f), 3389, "", ""}
 		}
 	case ch == "security":
 		return normalizeSecurity(id, f)
@@ -121,11 +122,11 @@ func normalizeSecurity(id int, f Fields) Normalized {
 	case 4648:
 		return Normalized{Activity: "logon_explicit", PeerIP: cleanIP(f.get("IpAddress")), Actor: subject}
 	case 4778:
-		return Normalized{"rdp_reconnect", cleanIP(f.get("ClientAddress")), 3389, userOf(f.get("AccountDomain"), f.get("AccountName"))}
+		return Normalized{"rdp_reconnect", cleanIP(f.get("ClientAddress")), 3389, userOf(f.get("AccountDomain"), f.get("AccountName")), ""}
 	case 4779:
-		return Normalized{"rdp_disconnect", cleanIP(f.get("ClientAddress")), 3389, userOf(f.get("AccountDomain"), f.get("AccountName"))}
+		return Normalized{"rdp_disconnect", cleanIP(f.get("ClientAddress")), 3389, userOf(f.get("AccountDomain"), f.get("AccountName")), ""}
 	case 5140, 5145:
-		return Normalized{"share_access", cleanIP(f.get("IpAddress")), 445, subject}
+		return Normalized{"share_access", cleanIP(f.get("IpAddress")), 445, subject, ""}
 	case 4720, 4722, 4724, 4725, 4726, 4738, 4740, 4767, 4728, 4729, 4732, 4733, 4756, 4757:
 		return Normalized{Activity: "account_change", Actor: subject}
 	case 1102:
@@ -151,5 +152,8 @@ func (n Normalized) AsData(into map[string]any) {
 	}
 	if n.Actor != "" {
 		into["actor"] = n.Actor
+	}
+	if n.Domain != "" {
+		into["domain"] = n.Domain
 	}
 }

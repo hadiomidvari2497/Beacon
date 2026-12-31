@@ -18,7 +18,7 @@ interface Page {
 const props = defineProps<{ hours: number }>()
 const { t } = useLocale()
 
-const SERVICES = ['ssh', 'telnet', 'rdp', 'web', 'winbox', 'vpn', 'sip', 'firewall'] as const
+const SERVICES = ['ssh', 'telnet', 'rdp', 'web', 'winbox', 'vpn', 'dns', 'sip', 'firewall'] as const
 const PORTS: Record<number, string> = { 21: 'FTP', 22: 'SSH', 23: 'Telnet', 25: 'SMTP', 53: 'DNS', 80: 'HTTP', 443: 'HTTPS', 445: 'SMB', 3389: 'RDP', 5900: 'VNC', 8080: 'HTTP', 8291: 'Winbox', 8443: 'HTTPS', 8728: 'API', 8729: 'API-SSL' }
 
 const service = ref('all')
@@ -67,17 +67,19 @@ async function load(more = false) {
   }
 }
 
+const OUTBOUND = ['net_out', 'dns_query', 'rdp_client']
 const field = (row: EventRow, key: string) => row.vendor_data?.[key]
 const device = (row: EventRow) => row.device?.name || row.hostname || row.source_ip
 
 function source(row: EventRow) {
-  return field(row, 'srcip') ?? (row.activity === 'net_out' ? device(row) : row.peer_ip) ?? '—'
+  return field(row, 'srcip') ?? (OUTBOUND.includes(row.activity ?? '') ? device(row) : row.peer_ip) ?? '—'
 }
 
 function destination(row: EventRow) {
-  const target = field(row, 'dstip') ?? (row.activity === 'net_out' ? row.peer_ip : device(row))
   const site = field(row, 'hostname') ?? field(row, 'url')
-  return site ? `${target} (${site})` : target
+  const target = field(row, 'dstip') ?? (OUTBOUND.includes(row.activity ?? '') ? row.peer_ip : device(row))
+  if (!site) return target ?? '—'
+  return target ? `${target} (${site})` : site
 }
 
 function serviceName(row: EventRow) {
@@ -139,7 +141,7 @@ onBeforeUnmount(() => clearInterval(timer))
               <td class="mono px-3 py-2" dir="ltr">{{ source(row) }}</td>
               <td class="mono px-3 py-2" dir="ltr">{{ destination(row) }}</td>
               <td class="mono px-3 py-2" dir="ltr">{{ serviceName(row) }}</td>
-              <td class="px-3 py-2">{{ row.actor || '—' }}</td>
+              <td class="px-3 py-2">{{ row.actor || '—' }}<span v-if="field(row, 'process')" class="block text-xs text-(--app-muted)" dir="ltr">{{ field(row, 'process') }}</span></td>
               <td class="px-5 py-2">{{ activityName(row) }}</td>
             </tr>
             <tr v-if="open === row.id">

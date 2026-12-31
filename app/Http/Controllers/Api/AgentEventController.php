@@ -62,6 +62,7 @@ class AgentEventController
                 'peer_ip' => $this->text($event['data']['peer_ip'] ?? null, 45),
                 'port' => $this->port($event['data']['port'] ?? null),
                 'actor' => $this->text($event['data']['actor'] ?? null, 190),
+                'vendor_data' => $this->context($event['data'] ?? []),
                 'raw' => json_encode($event, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE),
             ];
         }
@@ -80,6 +81,18 @@ class AgentEventController
         }
 
         return mb_strcut($value, 0, $max, 'UTF-8');
+    }
+
+    /** Program and host/site names shown next to a connection. */
+    private function context(array $data): ?string
+    {
+        $image = $this->text($data['image'] ?? null, 500);
+        $context = array_filter([
+            'process' => $image === null ? null : $this->text(basename(str_replace('\\', '/', $image)), 190),
+            'hostname' => $this->text($data['domain'] ?? null, 190),
+        ]);
+
+        return $context === [] ? null : json_encode($context, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
     }
 
     private function port(mixed $value): ?int

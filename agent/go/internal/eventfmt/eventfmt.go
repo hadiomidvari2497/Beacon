@@ -84,7 +84,11 @@ func Parse(xmlText string) (model.Event, error) {
 	}
 
 	ev := model.Event{OccurredAt: ts.UTC(), Severity: levelSeverity(x.System.Level, x.System.Keywords)}
-	msg, cat, sev := format(x.System.Channel, x.System.Provider.Name, x.System.EventID, d, order)
+	msg, cat, sev, norm, isNetwork := formatNetwork(x.System.Channel, x.System.Provider.Name, x.System.EventID, d)
+	if !isNetwork {
+		msg, cat, sev = format(x.System.Channel, x.System.Provider.Name, x.System.EventID, d, order)
+		norm = Normalize(x.System.Channel, x.System.Provider.Name, x.System.EventID, d)
+	}
 	ev.Message, ev.Category = msg, cat
 	if sev != 0 {
 		ev.Severity = sev
@@ -108,7 +112,7 @@ func Parse(xmlText string) (model.Event, error) {
 		}
 		data["fields"] = fields
 	}
-	Normalize(x.System.Channel, x.System.Provider.Name, x.System.EventID, d).AsData(data)
+	norm.AsData(data)
 	ev.Data = data
 	return ev, nil
 }

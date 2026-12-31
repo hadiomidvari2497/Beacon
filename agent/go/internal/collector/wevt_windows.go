@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -51,6 +52,20 @@ const (
 func EventLog(channels []string, dataDir string, logf func(string, ...any), hs *health.Store) func(context.Context, model.Sink) {
 	return func(ctx context.Context, sink model.Sink) {
 		stats := NewChannelStats()
+		dns := &eventfmt.DNSFilter{Window: 10 * time.Minute}
+		forward := sink
+		sink = func(ev model.Event) {
+			if dns.Keep(ev, time.Now()) {
+				forward(ev)
+			}
+		}
+		for _, ch := range channels { // Windows ships this channel switched off
+			if strings.EqualFold(ch, "Microsoft-Windows-DNS-Client/Operational") {
+				if out, err := exec.Command("wevtutil", "sl", ch, "/e:true").CombinedOutput(); err != nil {
+					logf("cannot enable %s: %v %s", ch, err, out)
+				}
+			}
+		}
 		go func() { // publish the numbers so "beacon-agent diagnose" can show what is really being read
 			t := time.NewTicker(30 * time.Second)
 			defer t.Stop()

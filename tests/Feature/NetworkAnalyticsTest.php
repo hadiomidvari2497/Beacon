@@ -164,4 +164,13 @@ class NetworkAnalyticsTest extends TestCase
             array_column($data['failed_logons'], 'kind'),
         );
     }
+
+    public function test_network_feed_leaves_out_process_and_file_activity(): void
+    {
+        $this->event('process_start', 'WS-01', null, 'ali');
+        $this->event('dns_query', 'WS-01', '93.184.216.34', null);
+
+        $this->withToken($this->tokenFor('viewer'))->getJson('/api/events?feed=network')->assertOk()
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.activity', 'dns_query');
+    }
 }

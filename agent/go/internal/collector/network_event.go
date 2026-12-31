@@ -30,7 +30,7 @@ func NetworkEvent(o netmon.Observation, now time.Time, image, user string) model
 		sev = model.SevNotice
 	}
 	data := map[string]any{
-		"pid": r.PID, "image": image, "user": user, "port": int(svcPort), "service": svc,
+		"pid": r.PID, "image": image, "user": user, "actor": user, "port": int(svcPort), "service": svc,
 		"local_ip": r.LocalIP.String(), "local_port": r.LocalPort,
 	}
 	var msg string

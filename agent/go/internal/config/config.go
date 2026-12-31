@@ -52,6 +52,10 @@ var DefaultChannels = []string{
 	"Microsoft-Windows-SMBServer/Security",
 	"Microsoft-Windows-WinRM/Operational",
 	"OpenSSH/Operational",
+	"Microsoft-Windows-TerminalServices-RDPClient/Operational",
+	"Microsoft-Windows-DNS-Client/Operational",
+	"Microsoft-Windows-NetworkProfile/Operational",
+	"Microsoft-Windows-WLAN-AutoConfig/Operational",
 }
 
 // DefaultExcludes are noisy, uninteresting paths (matched against the full path, case-insensitive).
