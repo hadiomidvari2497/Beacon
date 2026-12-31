@@ -15,7 +15,10 @@ class NetworkAnalyticsController
 
     private const SSH_ACTIVITIES = ['ssh_logon', 'ssh_failed', 'ssh_logoff', 'ssh_lockout'];
 
-    private const FAILED_ACTIVITIES = ['logon_failed', 'rdp_failed', 'ssh_failed', 'sudo_failed', 'su_failed'];
+    private const FAILED_ACTIVITIES = ['logon_failed', 'rdp_failed', 'ssh_failed', 'sudo_failed', 'su_failed', 'radius_reject', 'sip_auth_failed'];
+
+    /** A generic failed sign-in is named after the management service it targeted. */
+    private const PORT_KINDS = [21 => 'ftp_failed', 23 => 'telnet_failed', 80 => 'web_failed', 443 => 'web_failed', 8291 => 'winbox_failed', 8728 => 'api_failed', 8729 => 'api_failed'];
 
     public function __invoke(Request $request, LogStore $store): JsonResponse
     {
@@ -66,10 +69,14 @@ class NetworkAnalyticsController
             }
 
             if (in_array($activity, self::FAILED_ACTIVITIES, true)) {
-                $failedKey = json_encode([$host, $peer, $actor, $activity], JSON_THROW_ON_ERROR);
+                $kind = $activity;
+                if ($activity === 'logon_failed') {
+                    $kind = self::PORT_KINDS[(int) $row->port] ?? ($peer ? 'remote_failed' : 'logon_failed');
+                }
+                $failedKey = json_encode([$host, $peer, $actor, $kind], JSON_THROW_ON_ERROR);
                 $failed[$failedKey] ??= [
                     'host' => $host, 'source_ip' => $peer, 'user' => $actor,
-                    'kind' => $activity, 'attempts' => 0, 'last_at' => null,
+                    'kind' => $kind, 'attempts' => 0, 'last_at' => null,
                 ];
                 $failed[$failedKey]['attempts'] += $total;
                 $failed[$failedKey]['last_at'] = self::later($failed[$failedKey]['last_at'], $lastAt);
