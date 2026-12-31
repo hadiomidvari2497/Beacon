@@ -173,4 +173,20 @@ class NetworkAnalyticsTest extends TestCase
         $this->withToken($this->tokenFor('viewer'))->getJson('/api/events?feed=network')->assertOk()
             ->assertJsonCount(1, 'data')->assertJsonPath('data.0.activity', 'dns_query');
     }
+
+    public function test_rdp_table_shows_a_bare_connection_and_an_nla_failure(): void
+    {
+        $this->event('rdp_connect', 'WS-01', '10.0.0.9', null, 3389);
+        $this->event('net_in', 'WS-02', '10.0.0.9', null, 3389);
+        $this->event('net_in', 'WS-03', '10.0.0.7', null, 3389);
+        $this->event('logon_failed', 'WS-03', '10.0.0.7', 'admin');
+
+        $rows = collect($this->withToken($this->tokenFor('viewer'))->getJson('/api/analytics/network')
+            ->assertOk()->json('data.rdp'))->keyBy('host');
+
+        $this->assertSame(1, $rows['WS-01']['connections']);
+        $this->assertSame(1, $rows['WS-02']['connections']);
+        $this->assertSame([0, 1, 'admin'], [$rows['WS-03']['connections'], $rows['WS-03']['failed'], $rows['WS-03']['user']]);
+        $this->assertCount(3, $rows);
+    }
 }
