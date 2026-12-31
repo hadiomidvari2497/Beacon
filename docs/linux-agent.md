@@ -17,6 +17,9 @@ The installer downloads the binary for the CPU, **verifies its SHA-256** against
 publishes, installs `auditd` if needed, registers the computer and starts the service. The computer then
 waits in **Devices → Waiting for approval**; nothing it sends is stored until you approve it.
 
+A bare `--server HOST` uses HTTPS only. For a server without HTTPS you must pass `--server http://HOST`;
+the download and the agent traffic are then unprotected.
+
 Options: `--pin SHA256` trust a self-signed certificate, `--insecure` skip certificate checks for the
 download only, `--no-audit` do not install auditd, `--binary FILE` use a binary you already have,
 `--keep-syslog` keep the old rsyslog forwarding.

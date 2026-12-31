@@ -17,9 +17,9 @@ class RemoteAgentInstallationController
 
         try {
             return response()->json([
-                'status' => 'connected',
+                'status' => 'host_key_retrieved',
                 'host_key_fingerprint' => $installer->testConnection($credentials),
-                'message' => 'SSH authentication succeeded. Verify the host key before installation.',
+                'message' => 'Host key retrieved. Verify it before installation; credentials are sent only after it matches.',
             ]);
         } catch (Throwable $exception) {
             return response()->json(['message' => $exception->getMessage()], 422);

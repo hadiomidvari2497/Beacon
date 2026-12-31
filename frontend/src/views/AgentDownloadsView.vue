@@ -9,7 +9,7 @@ const downloading = ref('')
 const error = ref('')
 const copied = ref(false)
 const host = typeof window === 'undefined' ? 'BEACON_HOST' : window.location.host
-const installCommand = `curl -fsSL ${window.location.protocol}//${host}/api/agent/download/install.sh | sudo bash -s -- --server ${host}`
+const installCommand = `curl -fsSL ${window.location.protocol}//${host}/api/agent/download/install.sh | sudo bash -s -- --server ${window.location.origin}`
 
 async function download(file: string) {
   downloading.value = file

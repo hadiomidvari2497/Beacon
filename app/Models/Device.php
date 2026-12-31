@@ -38,6 +38,21 @@ class Device extends Model
     }
 
     /**
+     * ip_address also drives syslog attribution and ping checks, so an agent's request IP may
+     * only fill an empty value, or follow a self-enrolled machine that has no syslog source.
+     */
+    public function ipFromAgent(?string $requestIp): ?string
+    {
+        $follows = blank($this->ip_address) || (
+            $this->machine_id !== null
+            && $this->availability_method !== 'icmp'
+            && ! $this->sources()->where('type', 'syslog')->exists()
+        );
+
+        return $follows ? $requestIp : $this->ip_address;
+    }
+
+    /**
      * Problems an agent reported about itself that mean events may be missing.
      *
      * @return list<string>

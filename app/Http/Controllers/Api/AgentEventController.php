@@ -68,7 +68,7 @@ class AgentEventController
 
         $store->insert($rows);
 
-        $device->forceFill(['last_seen_at' => now(), 'ip_address' => $request->ip()])->save();
+        $device->forceFill(['last_seen_at' => now(), 'ip_address' => $device->ipFromAgent($request->ip())])->save();
 
         return response()->json(['status' => 'ok', 'accepted' => count($rows)], 202);
     }
