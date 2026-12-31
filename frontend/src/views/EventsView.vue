@@ -37,7 +37,7 @@ const { t, n, dir, ago } = useLocale()
 const toast = useToast()
 
 /** -1 and 'all' mean "no filter": PrimeVue Select only shows a label for a real option value. */
-const ACTIVITIES = ['logon_failed', 'logon_ok', 'logoff', 'link_down', 'link_up', 'config_change', 'neighbor_change', 'acl_denied', 'fw_drop', 'fw_log', 'sip_auth_failed', 'sip_registered', 'sip_unreachable', 'radius_reject', 'radius_accept'] as const
+const ACTIVITIES = ['logon_failed', 'logon_ok', 'logoff', 'link_down', 'link_up', 'config_change', 'neighbor_change', 'acl_denied', 'fw_drop', 'fw_log', 'sip_auth_failed', 'sip_registered', 'sip_unreachable', 'radius_reject', 'radius_accept', 'ssh_logon', 'ssh_failed', 'ssh_logoff', 'ssh_lockout', 'rdp_auth', 'rdp_connect', 'rdp_session', 'rdp_logon', 'rdp_failed', 'rdp_reconnect', 'rdp_disconnect', 'rdp_logoff', 'net_in', 'net_out', 'net_listen', 'logon', 'logon_network', 'logon_explicit', 'sudo', 'sudo_failed', 'su', 'su_failed', 'sip_reachable', 'vpn_event', 'vpn_down', 'security_alert', 'web_access'] as const
 
 const filters = reactive<{ q: string; severity: number; device: string; activity: string; range: Range; from: string; to: string; src_ip: string; dst_ip: string; src_port: string; dst_port: string; action: string; policy_id: string }>({
   q: '',

@@ -59,8 +59,16 @@ final class CiscoIosParser implements LogParser
             case 'SEC-IPACCESSLOGP':
             case 'SEC-IPACCESSLOGDP':
             case 'SEC-IPACCESSLOGRP':
-                if (preg_match('/denied\s+(?:tcp|udp|icmp|\d+)\s+([0-9a-f:.]+)(?:\((\d+)\))?\s*->\s*([0-9a-f:.]+)(?:\((\d+)\))?/i', $text, $x) === 1) {
-                    return new ParsedLog('acl_denied', null, Support::ip($x[1]), Support::port($x[4] ?? null));
+                if (preg_match('/(denied|permitted)\s+(?:tcp|udp|icmp|\d+)\s+([0-9a-f:.]+)(?:\((\d+)\))?\s*->\s*([0-9a-f:.]+)(?:\((\d+)\))?/i', $text, $x) === 1) {
+                    $context = array_filter([
+                        'srcip' => Support::ip($x[2]),
+                        'srcport' => Support::port($x[3] ?? null),
+                        'dstip' => Support::ip($x[4]),
+                        'dstport' => Support::port($x[5] ?? null),
+                    ], fn ($value) => $value !== null);
+                    $activity = strtolower($x[1]) === 'denied' ? 'acl_denied' : 'fw_log';
+
+                    return new ParsedLog($activity, null, Support::ip($x[2]), Support::port($x[5] ?? null), $context);
                 }
 
                 return null;

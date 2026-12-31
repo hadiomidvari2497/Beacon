@@ -132,4 +132,18 @@ class NetworkAnalyticsTest extends TestCase
         $this->assertDatabaseHas('log_events', ['activity' => 'rdp_logon', 'peer_ip' => '10.0.0.9', 'port' => 3389, 'actor' => 'ali']);
         $this->assertDatabaseHas('log_events', ['message' => 'bad port', 'port' => null]);
     }
+
+    public function test_network_feed_lists_every_activity_and_filters_by_service(): void
+    {
+        $this->event('logon_ok', 'RTR-01', '10.0.0.9', 'ali', 23);
+        $this->event('logon_ok', 'SRV-02', '10.0.0.9', 'ali', 22);
+        $this->event('net_out', 'WS-01', '8.8.8.8', 'ali', 443);
+        $token = $this->tokenFor('viewer');
+
+        $this->withToken($token)->getJson('/api/events?feed=network')->assertOk()->assertJsonCount(3, 'data');
+        $this->withToken($token)->getJson('/api/events?feed=network&service=telnet')->assertOk()
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.hostname', 'RTR-01');
+        $this->withToken($token)->getJson('/api/analytics/network')->assertOk()
+            ->assertJsonPath('data.summary.ssh_connections', 1);
+    }
 }

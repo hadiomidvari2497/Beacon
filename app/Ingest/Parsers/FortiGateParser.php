@@ -11,7 +11,7 @@ final class FortiGateParser implements LogParser
         'srcip', 'dstip', 'srcport', 'dstport', 'proto', 'service', 'action',
         'policyid', 'policytype', 'srcintf', 'dstintf', 'sentbyte', 'rcvdbyte',
         'sentpkt', 'rcvdpkt', 'duration', 'sessionid', 'direction', 'app',
-        'appcat', 'trandisp', 'transip', 'transport',
+        'appcat', 'trandisp', 'transip', 'transport', 'url', 'hostname',
     ];
 
     public function parse(string $message, ?string $appName = null): ?ParsedLog
@@ -26,7 +26,7 @@ final class FortiGateParser implements LogParser
         $subtype = strtolower($fields['subtype'] ?? '');
         $action = strtolower($fields['action'] ?? '');
         $peerIp = $this->ip($fields['srcip'] ?? $fields['remip'] ?? $fields['src'] ?? null) ?? $this->adminAddress($fields);
-        $port = $this->port($fields['dstport'] ?? $fields['dport'] ?? null);
+        $port = $this->port($fields['dstport'] ?? $fields['dport'] ?? null) ?? $this->adminPort($fields);
         $actor = $this->first($fields, ['user', 'unauthuser', 'xauthuser', 'vpnuser']);
 
         if ($type === 'traffic') {
@@ -71,7 +71,9 @@ final class FortiGateParser implements LogParser
         }
 
         if ($type === 'utm' || in_array($subtype, ['ips', 'virus', 'webfilter', 'app-ctrl'], true)) {
-            return new ParsedLog('security_alert', $actor, $peerIp, $port);
+            $allowedWeb = $subtype === 'webfilter' && ! in_array($action, ['blocked', 'deny', 'block'], true);
+
+            return new ParsedLog($allowedWeb ? 'web_access' : 'security_alert', $actor, $peerIp, $port, $this->trafficContext($fields));
         }
 
         return null;
@@ -119,6 +121,20 @@ final class FortiGateParser implements LogParser
 
         return in_array(strtolower($fields['status'] ?? ''), ['failed', 'fail', 'failure'], true)
             && in_array(strtolower($fields['action'] ?? ''), ['login', 'auth', 'authentication'], true);
+    }
+
+    /**
+     * The management service an admin used, from ui="ssh(ip)", "https(ip)" or "telnet(ip)".
+     *
+     * @param  array<string, string>  $fields
+     */
+    private function adminPort(array $fields): ?int
+    {
+        if (preg_match('/^(https|http|ssh|telnet)\b/i', $fields['ui'] ?? '', $match) !== 1) {
+            return null;
+        }
+
+        return ['https' => 443, 'http' => 80, 'ssh' => 22, 'telnet' => 23][strtolower($match[1])];
     }
 
     /**

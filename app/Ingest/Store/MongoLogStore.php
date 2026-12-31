@@ -64,6 +64,13 @@ final class MongoLogStore implements LogStore
             }
         }
 
+        if (($filters['feed'] ?? null) === 'network') {
+            $query->whereNotNull('activity');
+        }
+        if (($filters['service'] ?? null) !== null) {
+            ServiceFilter::apply($query, $filters['service']);
+        }
+
         if (($filters['q'] ?? null) !== null && $filters['q'] !== '') {
             $query->where('message', 'regex', new Regex(preg_quote((string) $filters['q']), 'i'));
         }
@@ -132,7 +139,7 @@ final class MongoLogStore implements LogStore
 
     public function networkActivityRows(DateTimeInterface $since): array
     {
-        $activities = ['rdp_auth', 'rdp_session', 'rdp_logon', 'rdp_failed', 'rdp_reconnect', 'rdp_disconnect', 'rdp_logoff', 'ssh_logon', 'ssh_failed', 'ssh_logoff', 'ssh_lockout', 'logon_failed', 'sudo_failed', 'su_failed', 'net_in', 'net_out'];
+        $activities = ['rdp_auth', 'rdp_session', 'rdp_logon', 'rdp_failed', 'rdp_reconnect', 'rdp_disconnect', 'rdp_logoff', 'ssh_logon', 'ssh_failed', 'ssh_logoff', 'ssh_lockout', 'logon_failed', 'sudo_failed', 'su_failed', 'logon_ok', 'logoff', 'net_in', 'net_out'];
         $rows = MongoLogEvent::raw(fn ($collection) => $collection->aggregate([
             ['$match' => [
                 'received_at' => ['$gte' => new UTCDateTime($since->getTimestamp() * 1000 + (int) $since->format('v'))],
