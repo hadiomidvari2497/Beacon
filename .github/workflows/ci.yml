@@ -288,6 +288,14 @@ jobs:
               exit(1);
           }
           echo "MongoDB LogStore lookup, summary and threshold aggregation: OK\n";
+          $store->insert([['received_at' => new DateTimeImmutable('now'), 'hostname' => 'WS-01', 'activity' => 'rdp_connect', 'peer_ip' => '10.0.0.9', 'port' => 3389, 'actor' => null]]);
+          $network = $store->networkActivityRows(new DateTimeImmutable('-1 hour'));
+          $row = array_values(array_filter($network, fn ($r) => $r->activity === 'rdp_connect'))[0] ?? null;
+          if ($row === null || $row->hostname !== 'WS-01' || $row->peer_ip !== '10.0.0.9' || (int) $row->port !== 3389) {
+              var_export($network);
+              fwrite(STDERR, "MongoDB network activity rows are wrong.\n");
+              exit(1);
+          }
           PHP
       - name: Start PHP server
         run: |
