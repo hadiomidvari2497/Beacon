@@ -52,7 +52,7 @@ final class DatabaseLogStore implements LogStore
         }
 
         if (($filters['feed'] ?? null) === 'network') {
-            $query->whereNotNull('activity');
+            $query->whereNotNull('activity')->whereNotIn('activity', ServiceFilter::NOT_NETWORK);
         }
         if (($filters['service'] ?? null) !== null) {
             ServiceFilter::apply($query, $filters['service']);

@@ -90,6 +90,8 @@ agent/windows/build.sh        # needs Go >= 1.24 and NSIS (makensis); output: ag
 
 The Go source lives in `agent/go` and is shared with the Linux agent (`docs/linux-agent.md`). The version is in `agent/VERSION`.
 
+Since 1.4.0 the Windows agent also reports outbound Remote Desktop, DNS lookups (it switches on the DNS-Client log; browsers using their own DNS-over-HTTPS are not seen), VPN, Wi-Fi, network changes and OpenSSH sign-ins.
+
 ```
 ```
 
